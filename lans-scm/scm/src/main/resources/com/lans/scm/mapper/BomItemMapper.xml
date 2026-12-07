@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.BomItemMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.BomItem">
+            <id property="id" column="id" />
+            <result property="pid" column="pid" />
+            <result property="goodsId" column="goodsId" />
+            <result property="count" column="count" />
+            <result property="goodsName" column="goodsName" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,pid,goodsId,count,goodsName
+    </sql>
+</mapper>

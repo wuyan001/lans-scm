@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <link rel="stylesheet" href="test.css" />
+
+    <style>
+      .bbb {
+        color: blue;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="main">
+      <style>
+        .aaa {
+          color: red;
+        }
+        .main .ccc {
+          color: green;
+        }
+      </style>
+
+      <span class="aaa">aaaaa</span>
+      <span class="bbb">bbbbbb</span>
+    </div>
+    <div>
+      <div id="ccc">ccccc</div>
+    </div>
+  </body>
+  <script>
+    var ccc = document.getElementById("ccc");
+    ccc.addEventListener("click", function () {
+      var dd = document.createElement("div");
+      dd.classList.add("ccc");
+      //添加内容
+      dd.innerHTML = "dd";
+      //将dd添加到ccc下方
+      ccc.appendChild(dd);
+    });
+  </script>
+</html>

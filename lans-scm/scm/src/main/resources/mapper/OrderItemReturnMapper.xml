@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrderItemReturnMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrderItemReturn">
+            <id property="id" column="id" jdbcType="BIGINT"/>
+            <result property="goodsId" column="goodsId" jdbcType="BIGINT"/>
+            <result property="goodsName" column="goodsName" jdbcType="VARCHAR"/>
+            <result property="goodsSpec" column="goodsSpec" jdbcType="VARCHAR"/>
+            <result property="goodsUnit" column="goodsUnit" jdbcType="VARCHAR"/>
+            <result property="price" column="price" jdbcType="VARCHAR"/>
+            <result property="count" column="count" jdbcType="VARCHAR"/>
+            <result property="sum" column="sum" jdbcType="VARCHAR"/>
+            <result property="ps" column="ps" jdbcType="VARCHAR"/>
+            <result property="orderId" column="orderId" jdbcType="BIGINT"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,goodsId,goodsName,
+        goodsSpec,goodsUnit,price,
+        count,sum,ps,
+        orderId
+    </sql>
+</mapper>

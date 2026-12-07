@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.TaskMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.Task">
+            <id property="id" column="id" />
+            <result property="code" column="code" />
+            <result property="createBy" column="createBy" />
+            <result property="workBy" column="workBy" />
+            <result property="goodsId" column="goodsId" />
+            <result property="goodsName" column="goodsName" />
+            <result property="createTime" column="createTime" />
+            <result property="plainTime" column="plainTime" />
+            <result property="startTime" column="startTime" />
+            <result property="pretaskPlainTime" column="pretaskPlainTime" />
+            <result property="processWorkShopId" column="processWorkShopId" />
+            <result property="processWorkShopName" column="processWorkShopName" />
+            <result property="inventoryId" column="inventoryId" />
+            <result property="inventoryName" column="inventoryName" />
+            <result property="pid" column="pid" />
+            <result property="taskCount" column="taskCount" />
+            <result property="lyCount" column="lyCount" />
+            <result property="producedCount" column="producedCount" />
+            <result property="ptId" column="ptId" />
+            <result property="ptmId" column="ptmId" />
+            <result property="pretaskItemId" column="pretaskItemId" />
+            <result property="enterpriseId" column="enterpriseId" />
+            <result property="spuId" column="spuId" />
+            <result property="spuName" column="spuName" />
+            <result property="spuSpecs" column="spuSpecs" />
+            <result property="spec" column="spec" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,code,createBy,workBy,goodsId,goodsName,
+        createTime,plainTime,startTime,pretaskPlainTime,processWorkShopId,
+        processWorkShopName,inventoryId,inventoryName,pid,taskCount,
+        lyCount,producedCount,ptId,ptmId,pretaskItemId,
+        enterpriseId,spuId,spuName,spuSpecs,spec
+    </sql>
+</mapper>

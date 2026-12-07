@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.MenuMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.Menu">
+        <id property="id" column="id" jdbcType="BIGINT"/>
+        <result column="deleteStatus" jdbcType="INTEGER" property="deleteStatus"/>
+        <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
+        <result property="name" column="name" jdbcType="VARCHAR"/>
+        <result property="path" column="path" jdbcType="VARCHAR"/>
+        <result property="component" column="component" jdbcType="VARCHAR"/>
+        <result property="title" column="title" jdbcType="VARCHAR"/>
+        <result property="type" column="type" jdbcType="VARCHAR"/>
+        <result property="icon" column="icon" jdbcType="VARCHAR"/>
+        <result property="showLink" column="showLink" jdbcType="BIT"/>
+        <result property="rank" column="rank" jdbcType="INTEGER"/>
+        <result property="parentId" column="parent_id" jdbcType="INTEGER"/>
+        <result property="updateBy" column="update_by" jdbcType="VARCHAR"/>
+
+        <association property="parent" column="parent_id" javaType="com.lans.scm.bean.Menu"
+                     select="com.lans.scm.mapper.MenuMapper.selectByParentId"/>
+        <collection property="roles" column="id" ofType="com.lans.scm.bean.Role"
+                    select="com.lans.scm.mapper.RoleMapper.getSelectedRolesByMenuId"/>
+    </resultMap>
+
+
+    <select id="listMenu" resultMap="BaseResultMap">
+        select *
+        from menu ${ew.customSqlSegment}
+    </select>
+    <select id="selectByParentId" resultMap="BaseResultMap">
+        select *
+        from menu
+        where id = #{pid,jdbcType=INTEGER}
+    </select>
+
+    <select id="listPage" resultMap="BaseResultMap">
+        select   *  from menu m ${ew.customSqlSegment}
+    </select>
+</mapper>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.PretaskMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.Pretask">
+            <id property="id" column="id" />
+            <result property="createTime" column="createTime" />
+            <result property="goodsId" column="goodsId" />
+            <result property="goodsName" column="goodsName" />
+            <result property="count" column="count" />
+            <result property="createBy" column="createBy" />
+            <result property="plainTime" column="plainTime" />
+            <result property="enterpriseId" column="enterpriseId" />
+            <result property="spuId" column="spuId" />
+            <result property="spuName" column="spuName" />
+            <result property="spuSpecs" column="spuSpecs" />
+            <result property="spec" column="spec" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,createTime,goodsId,goodsName,count,createBy,
+        plainTime,enterpriseId,spuId,spuName,spuSpecs,
+        spec
+    </sql>
+</mapper>

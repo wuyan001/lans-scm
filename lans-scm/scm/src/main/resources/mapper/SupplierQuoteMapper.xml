@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.SupplierQuoteMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.SupplierQuote">
+            <id property="id" column="id" jdbcType="BIGINT"/>
+            <result property="supplierid" column="supplierid" jdbcType="INTEGER"/>
+            <result property="mdid" column="mdid" jdbcType="BIGINT"/>
+            <result property="goodsid" column="goodsid" jdbcType="INTEGER"/>
+            <result property="createTime" column="createTime" jdbcType="DATE"/>
+            <result property="price" column="price" jdbcType="VARCHAR"/>
+            <result property="latest" column="latest" jdbcType="TINYINT"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,supplierid,mdid,
+        goodsid,createTime,price,
+        latest
+    </sql>
+</mapper>

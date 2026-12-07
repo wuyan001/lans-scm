@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "@escook/request-miniprogram": "^0.2.1",
+    "@lishugao/uni-request": "^1.0.0",
+    "mp-html": "^2.4.1"
+  }
+}

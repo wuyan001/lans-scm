@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.TestMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.TestBean">
+            <id property="id" column="id" jdbcType="INTEGER"/>
+            <result property="finisCount" column="finisCount" jdbcType="INTEGER"/>
+            <result property="finishTime" column="finishTime" jdbcType="VARCHAR"/>
+            <result property="totalCount" column="totalCount" jdbcType="INTEGER"/>
+            <result property="vs" column="vs" jdbcType="INTEGER"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,finisCount,finishTime,
+        totalCount,vs
+    </sql>
+</mapper>

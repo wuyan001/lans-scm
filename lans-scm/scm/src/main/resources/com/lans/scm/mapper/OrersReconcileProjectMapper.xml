@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrersReconcileProjectMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrersReconcileProject">
+            <id property="id" column="id" />
+            <result property="createTime" column="createTime" />
+            <result property="finishTime" column="finishTime" />
+            <result property="ysStartTime" column="ysStartTime" />
+            <result property="ysEndTime" column="ysEndTime" />
+            <result property="name" column="name" />
+            <result property="enterpriseId" column="enterpriseId" />
+            <result property="mdDeptId" column="mdDeptId" />
+            <result property="zbDeptId" column="zbDeptId" />
+            <result property="supplierId" column="supplierId" />
+            <result property="billType" column="billType" />
+            <result property="count" column="count" />
+            <result property="finishCount" column="finishCount" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,createTime,finishTime,ysStartTime,ysEndTime,name,
+        enterpriseId,mdDeptId,zbDeptId,supplierId,billType,
+        count,finishCount
+    </sql>
+</mapper>

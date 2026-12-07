@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.XyOrderMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.XyOrder">
+            <id property="id" column="id" jdbcType="INTEGER"/>
+            <result property="updateBy" column="updateBy" jdbcType="VARCHAR"/>
+            <result property="createTime" column="createTime" jdbcType="TIMESTAMP"/>
+            <result property="publicTime" column="publicTime" jdbcType="DATE"/>
+            <result property="allQuote" column="allQuote" jdbcType="TINYINT"/>
+            <result property="sealQuote" column="sealQuote" jdbcType="TINYINT"/>
+            <result property="quoteStartTime" column="quoteStartTime" jdbcType="TIMESTAMP"/>
+            <result property="quoteEndTime" column="quoteEndTime" jdbcType="TIMESTAMP"/>
+            <result property="loseTime" column="loseTime" jdbcType="DATE"/>
+            <result property="count" column="count" jdbcType="INTEGER"/>
+            <result property="uid" column="uid" jdbcType="INTEGER"/>
+            <result property="enterpriseId" column="enterpriseId" jdbcType="INTEGER"/>
+            <result property="deptId" column="deptId" jdbcType="INTEGER"/>
+            <result property="code" column="code" jdbcType="VARCHAR"/>
+            <result property="state" column="state" jdbcType="INTEGER"/>
+            <result property="ps" column="ps" jdbcType="VARCHAR"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,updateBy,createTime,
+        publicTime,allQuote,sealQuote,
+        quoteStartTime,quoteEndTime,loseTime,
+        count,uid,enterpriseId,
+        deptId,code,state,
+        ps
+    </sql>
+</mapper>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrderItemPurchaseDetailMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrderItemPurchaseDetail">
+            <id property="id" column="id" />
+            <result property="itemPurchaseId" column="itemPurchaseId" />
+            <result property="mdId" column="mdId" />
+            <result property="mdOrderCount" column="mdOrderCount" />
+            <result property="mdYsCount" column="mdYsCount" />
+            <result property="orderItemId" column="orderItemId" />
+            <result property="updateTime" column="updateTime" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,itemPurchaseId,mdId,mdOrderCount,mdYsCount,orderItemId,
+        updateTime
+    </sql>
+</mapper>

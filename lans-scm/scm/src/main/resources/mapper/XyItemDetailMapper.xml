@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.XyItemDetailMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.XyItemDetail">
+            <id property="id" column="id" jdbcType="INTEGER"/>
+            <result property="itemId" column="itemId" jdbcType="INTEGER"/>
+            <result property="supplierId" column="supplierId" jdbcType="INTEGER"/>
+            <result property="quoteTime" column="quoteTime" jdbcType="TIMESTAMP"/>
+            <result property="goodsPrice" column="goodsPrice" jdbcType="VARCHAR"/>
+            <result property="ps" column="ps" jdbcType="VARCHAR"/>
+            <result property="goodsId" column="goodsId" jdbcType="INTEGER"/>
+            <result property="images" column="images" jdbcType="VARCHAR"/>
+            <result property="cgId" column="cgId" jdbcType="INTEGER"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,itemId,supplierId,
+        quoteTime,goodsPrice,ps,
+        goodsId,images,cgId
+    </sql>
+</mapper>

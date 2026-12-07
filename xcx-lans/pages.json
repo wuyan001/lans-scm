@@ -1,0 +1,546 @@
+{
+	"pages": [{
+		"path": "pages/home/home",
+		"style": {
+			"navigationStyle": "custom"
+		}
+
+	}, {
+		"path": "pages/service/service"
+	}, {
+		"path": "pages/my/my",
+		"style": {
+			"navigationBarTitleText": "服务手册",
+			"enablePullDownRefresh": false
+		}
+	}, {
+		"path": "pages/instruction/instruction"
+	}, {
+		"path": "pages/articleList/articleList",
+		"style": {
+			"navigationBarTitleText": "文章介绍",
+			"enablePullDownRefresh": true,
+			"onReachBottomDistance": 150
+
+		}
+
+	}, {
+		"path": "pages/bttools/bttools",
+		"style": {
+			"navigationBarTitleText": "蓝牙工具",
+			"enablePullDownRefresh": false,
+			"navigationBarBackgroundColor": "#01aefa",
+			"navigationBarTextStyle": "white"
+
+		}
+	}],
+	"tabBar": {
+		"selectedColor": "#13227a",
+		"color": "#838B8B",
+		"backgroundColor": "#fff",
+		"list": [{
+				"pagePath": "pages/home/home",
+				"text": "首页",
+				"iconPath": "static/home1.png",
+				"selectedIconPath": "static/home2.png"
+
+
+			},
+			{
+				"pagePath": "pages/service/service",
+				"text": "服务",
+				"iconPath": "static/wenti1.png",
+				"selectedIconPath": "static/wenti2.png"
+			},
+			{
+				"pagePath": "pages/my/my",
+				"text": "我的",
+				"iconPath": "static/my1.png",
+				"selectedIconPath": "static/my2.png"
+			}
+		]
+	},
+	"subPackages": [{
+			"root": "subpkg",
+			"pages": [{
+					"path": "placeOrder/placeOrder",
+					"style": {
+						"navigationBarTitleText": "购物车",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "cart/cart",
+					"style": {
+						"navigationBarTitleText": "购物车",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "supplier/home",
+					"style": {
+						"navigationBarTitleText": "首页",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "supplierreceiptlist/supplierreceiptlist",
+					"style": {
+						"navigationBarTitleText": "采购单",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "supplierdategoods/supplierdategoods",
+					"style": {
+						"navigationBarTitleText": "",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "suppliergoodsprice/suppliergoodsprice",
+					"style": {
+						"navigationBarTitleText": "询价清单",
+						"enablePullDownRefresh": true
+					}
+				},
+				// {
+				// 	"path" : "cgreceiptlist/cgreceiptlist",
+				// 	"style" : 
+				// 	{
+				// 		"navigationBarTitleText" : "采购单",
+				// 		"enablePullDownRefresh" : true
+				// 	}
+				// },
+
+				{
+					"path": "dkreceiptlist/dkreceiptlist",
+					"style": {
+						"navigationBarTitleText": "订货下单",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "orderdetail/orderdetail",
+					"style": {
+						"navigationBarTitleText": "",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "searchsupplier/searchsupplier",
+					"style": {
+						"navigationBarTitleText": "供应商",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "goodssearch/goodssearch",
+					"style": {
+						"navigationBarTitleText": "商品",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "dzhome/dzhome",
+					"style": {
+						"navigationBarTitleText": "对账业务",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "dzorderdetail/dzorderdetail",
+					"style": {
+						"navigationBarTitleText": "",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "dzcydetail/dzcydetail",
+					"style": {
+						"navigationBarTitleText": "对账业务",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "dkhome/dkhome",
+					"style": {
+						"navigationBarTitleText": "首页",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "pshome/pshome",
+					"style": {
+						"navigationBarTitleText": "配送中心",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "xjhome/xjhome",
+					"style": {
+						"navigationBarTitleText": "",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "xjlist/xjlist",
+					"style": {
+						"navigationBarTitleText": "询价列表",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "xjbinding/xjbinding",
+					"style": {
+						"navigationBarTitleText": "",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "supplierpricedetail/supplierpricedetail",
+					"style": {
+						"navigationBarTitleText": "",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "xjtender/xjtender",
+					"style": {
+						"navigationBarTitleText": "投标",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "xjtenderdetail/xjtenderdetail",
+					"style": {
+						"navigationBarTitleText": "策略评估",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "suppliertenderdetail/suppliertenderdetail",
+					"style": {
+						"navigationBarTitleText": "",
+						"enablePullDownRefresh": false
+					}
+				},
+
+				{
+					"path": "pspipeisupplier/pspipeisupplier",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "supplierreceiptlistps/supplierreceiptlistps",
+					"style": {
+						"navigationBarTitleText": "采购单"
+					}
+				},
+				{
+					"path": "pssupplierlist/pssupplierlist",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "searchsupplierps/searchsupplierps",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "pssupplierdategoods/pssupplierdategoods",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "psorderitemdetail/psorderitemdetail",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "supplierdategoodscsz/supplierdategoodscsz",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "sgorder/sgorder",
+					"style": {
+						"navigationBarTitleText": "申购单"
+					}
+				},
+				{
+					"path": "dksgorder/dksgorder",
+					"style": {
+						"navigationBarTitleText": "订货单"
+					}
+				},
+				{
+					"path": "pssgorder/pssgorder",
+					"style": {
+						"navigationBarTitleText": "订货单据"
+					}
+				},
+				{
+					"path": "zborder/zborder",
+					"style": {
+						"navigationBarTitleText": "销售单"
+					}
+				},
+				{
+					"path": "dailyxjps/dailyxjps",
+					"style": {
+						"navigationBarTitleText": "询价",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "gyslist/gyslist",
+					"style": {
+						"navigationBarTitleText": "供应商列表",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "cgsupplierlist/cgsupplierlist",
+					"style": {
+						"navigationBarTitleText": "采购列表",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "cgpipeisupplier/cgpipeisupplier",
+					"style": {
+						"navigationBarTitleText": "采购匹配",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "cglist/cglist",
+					"style": {
+						"navigationBarTitleText": "采购员列表",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "searchsupplier2/searchsupplier2",
+					"style": {
+						"navigationBarTitleText": "供应商",
+						"enablePullDownRefresh": false
+					}
+				}
+
+			]
+		},
+		{
+			"root": "subpd",
+			"pages": [{
+					"path": "pdlist/pdlist",
+					"style": {
+						"navigationBarTitleText": "盘点列表",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "pdcreate/pdcreate",
+					"style": {
+						"navigationBarTitleText": "盘点任务",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "pddetail/pddetail",
+					"style": {
+						"navigationBarTitleText": "明细",
+						"enablePullDownRefresh": false
+					}
+				},
+				{
+					"path": "pdlistps/pdlistps",
+					"style": {
+						"navigationBarTitleText": "盘点列表",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "pdkghome/pdkghome",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				}
+
+			]
+		},
+		{
+			"root": "subpick",
+			"pages": [{
+					"path": "home/home",
+					"style": {
+						"navigationBarTitleText": "首页"
+					}
+				},
+				{
+					"path": "placeOrder/placeOrder",
+					"style": {
+						"navigationBarTitleText": "领料单"
+					}
+				},
+				{
+					"path": "cart/cart",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				}
+
+			]
+		},
+		{
+			"root": "subtask",
+			"pages": [{
+					"path": "home/home",
+					"style": {
+						"navigationBarTitleText": "工单列表",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "listtask/listtask",
+					"style": {
+						"navigationBarTitleText": "工单列表",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "execute/execute",
+					"style": {
+						"navigationBarTitleText": "工单"
+					}
+				},
+				{
+					"path": "jgzxhome/jgzxhome",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				}
+
+			]
+		},
+		{
+			"root": "subinfo",
+			"pages": [{
+					"path": "supplierlist/supplierlist",
+					"style": {
+						"navigationBarTitleText": "货源管理"
+					}
+				},
+				{
+					"path": "suppliersearch/suppliersearch",
+					"style": {
+						"navigationBarTitleText": "搜索"
+					}
+				},
+				{
+					"path": "suppliergoods/suppliergoods",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "supplieredit/supplieredit",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "addgoods/addgoods",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				}
+
+
+			]
+		}, {
+			"root": "subchart",
+			"pages": [{
+					"path": "mdhome/mdhome",
+					"style": {
+						"navigationBarTitleText": "数据分析报表"
+					}
+				},
+				{
+					"path": "daychart/daychart",
+					"style": {
+						"navigationBarTitleText": "每日采购报表"
+					}
+				},
+				{
+					"path": "mdsupplierchart/mdsupplierchart",
+					"style": {
+						"navigationBarTitleText": "供应商报表"
+					}
+				},
+				{
+					"path": "mdgoodschart/mdgoodschart",
+					"style": {
+						"navigationBarTitleText": "货品报表"
+					}
+				},
+				{
+					"path": "mdgoodsdetail/mdgoodsdetail",
+					"style": {
+						"navigationBarTitleText": "货品报表"
+					}
+				},
+				{
+					"path": "pshome/pshome",
+					"style": {
+						"navigationBarTitleText": "报表"
+					}
+				},
+				{
+					"path": "psdaychart/psdaychart",
+					"style": {
+						"navigationBarTitleText": "每日报表"
+					}
+				},
+				{
+					"path": "psmdchart/psmdchart",
+					"style": {
+						"navigationBarTitleText": "门店报表"
+					}
+				},
+				{
+					"path": "psgoodschart/psgoodschart",
+					"style": {
+						"navigationBarTitleText": "货品报表"
+					}
+				}
+
+			]
+		}
+
+
+
+
+	],
+	// #01aefa
+	"globalStyle": {
+		"navigationBarTextStyle": "white",
+		"navigationBarTitleText": "驼铃采购",
+		"navigationBarBackgroundColor": "#4f6c7a",
+		"backgroundColor": "#F8F8F8",
+		"app-plus": {
+			"background": "#efeff4"
+		},
+		"usingComponents": {
+			"van-tabs": "wxcomponents/@vant/tabs/index",
+			"van-tab": "wxcomponents/@vant/tab/index"
+		}
+	}
+}

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Title</title>
+    <style></style>
+  </head>
+  <!--flex:宽度不够,会压缩子元素的宽度,导致实际宽度小于设置宽度-->
+  <div style="display: flex; width: 1800px; overflow: scroll">
+    <div style="min-width: 2600px; background-color: red; flex-shrink: 0">1111</div>
+    <div style="min-width: 1300px; background-color: blue; flex-shrink: 0">1111</div>
+  </div>
+  <body>
+    <script></script>
+  </body>
+</html>

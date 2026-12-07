@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrdersReconcileMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrderReconcile">
+            <id property="id" column="id" />
+            <result property="orderYsId" column="orderYsId" />
+            <result property="orderYsTime" column="orderYsTime" />
+            <result property="ysMoney" column="ysMoney" />
+            <result property="money" column="money" />
+            <result property="createTime" column="createTime" />
+            <result property="reconcileMoney" column="reconcileMoney" />
+            <result property="finishTime" column="finishTime" />
+            <result property="billType" column="billType" />
+            <result property="reconcileProjectId" column="reconcileProjectId" />
+            <result property="mdDeptId" column="mdDeptId" />
+            <result property="zbDeptId" column="zbDeptId" />
+            <result property="supplierId" column="supplierId" />
+            <result property="enterpriseId" column="enterpriseId" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,orderYsId,orderYsTime,ysMoney,money,createTime,
+        reconcileMoney,finishTime,billType,reconcileProjectId,mdDeptId,
+        zbDeptId,supplierId,enterpriseId
+    </sql>
+</mapper>

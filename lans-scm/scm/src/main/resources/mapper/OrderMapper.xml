@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrderMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.Order">
+            <id property="id" column="id" jdbcType="BIGINT"/>
+            <result property="createTime" column="createTime" jdbcType="TIMESTAMP"/>
+            <result property="code" column="code" jdbcType="VARCHAR"/>
+            <result property="count" column="count" jdbcType="VARCHAR"/>
+            <result property="sum" column="sum" jdbcType="VARCHAR"/>
+            <result property="subids" column="subids" jdbcType="VARCHAR"/>
+            <result property="state" column="state" jdbcType="INTEGER"/>
+            <result property="plainTime" column="plainTime" jdbcType="DATE"/>
+            <result property="linkman" column="linkman" jdbcType="VARCHAR"/>
+            <result property="ps" column="ps" jdbcType="VARCHAR"/>
+            <result property="likmanmobile" column="likmanmobile" jdbcType="VARCHAR"/>
+            <result property="uid" column="uid" jdbcType="INTEGER"/>
+            <result property="deptName" column="deptName" jdbcType="VARCHAR"/>
+            <result property="createBy" column="createBy" jdbcType="VARCHAR"/>
+            <result property="deleteStatus" column="deleteStatus" jdbcType="INTEGER"/>
+            <result property="type" column="type" jdbcType="INTEGER"/>
+            <result property="deptId" column="deptId" jdbcType="BIGINT"/>
+            <result property="mdId" column="mdId" jdbcType="BIGINT"/>
+            <result property="supplierId" column="supplierId" jdbcType="INTEGER"/>
+            <result property="dzTime" column="dzTime" jdbcType="VARCHAR"/>
+            <result property="yhSum" column="yhSum" jdbcType="VARCHAR"/>
+            <result property="supplierName" column="supplierName" jdbcType="VARCHAR"/>
+            <result property="updateBy" column="updateBy" jdbcType="VARCHAR"/>
+            <result property="ysTime" column="ysTime" jdbcType="VARCHAR"/>
+            <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+</mapper>

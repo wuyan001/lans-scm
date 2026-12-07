@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrderItemSaleMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrderItemSale">
+            <id property="id" column="id" />
+            <result property="goodsName" column="goodsName" />
+            <result property="goodsUnit" column="goodsUnit" />
+            <result property="goodsSpec" column="goodsSpec" />
+            <result property="goodsId" column="goodsId" />
+            <result property="orderCount" column="orderCount" />
+            <result property="outInvTotalCount" column="outInvTotalCount" />
+            <result property="outInvState" column="outInvState" />
+            <result property="purchaseState" column="purchaseState" />
+            <result property="processState" column="processState" />
+            <result property="price" column="price" />
+            <result property="orderSum" column="orderSum" />
+            <result property="orderSaleId" column="orderSaleId" />
+            <result property="fromOrderItemIds" column="fromOrderItemIds" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,goodsName,goodsUnit,goodsSpec,goodsId,orderCount,
+        outInvTotalCount,outInvState,purchaseState,processState,price,
+        orderSum,orderSaleId,fromOrderItemIds
+    </sql>
+</mapper>

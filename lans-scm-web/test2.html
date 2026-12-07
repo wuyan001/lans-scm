@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Title</title>
+
+    <style>
+      html,
+      body {
+        padding: 0;
+        margin: 0;
+      }
+      .main {
+        width: 1000px;
+        height: 750px;
+        background-color: red;
+        margin: 0 auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="main">
+      <div>nihaoaa</div>
+    </div>
+
+    <script>
+      window.onload = function () {
+        //分辨率: 1920x1080
+
+        console.log(window.devicePixelRatio);
+
+        //1.获取屏幕大小--屏幕大小是指显示器的分辨率
+        const screenWidth = window.screen.width; //1536,1920
+        const screenHeight = window.screen.height; //864,1080
+        console.log(screenWidth, screenHeight);
+        console.log("=====================");
+
+        // 2.获取浏览器窗口大小---浏览器窗口大小是指浏览器可视区域的大小
+        const windowWidth = window.innerWidth; //1536,1920
+        const windowHeight = window.innerHeight; //754,969
+        console.log(windowWidth, windowHeight);
+        console.log("=====================");
+
+        //3.获取页面内容大小----页面内容大小是指整个网页的内容区域大小
+        let cltWidth = document.documentElement.clientWidth; //1536,1920
+        let cltHeight = document.documentElement.clientHeight; //754,969
+        console.log(cltWidth, cltHeight);
+
+        console.log("=====================");
+        let cltWidth1 = document.body.clientWidth; //1520,1904
+        let cltHeight1 = document.body.clientHeight; //0,0
+
+        console.log(cltWidth1, cltHeight1);
+
+        console.log("=====================");
+        let cltWidth2 = document.body.offsetWidth; //1520,1904
+        let cltHeight2 = document.body.offsetHeight; //0,0
+        console.log(cltWidth2, cltHeight2);
+      };
+    </script>
+  </body>
+</html>

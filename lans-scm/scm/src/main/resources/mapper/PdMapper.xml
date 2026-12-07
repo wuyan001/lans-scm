@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.PdMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.Pd">
+            <id property="id" column="id" jdbcType="BIGINT"/>
+            <result property="createTime" column="createTime" jdbcType="TIMESTAMP"/>
+            <result property="createBy" column="createBy" jdbcType="VARCHAR"/>
+            <result property="updateBy" column="updateBy" jdbcType="VARCHAR"/>
+            <result property="count" column="count" jdbcType="INTEGER"/>
+            <result property="startTime" column="startTime" jdbcType="VARCHAR"/>
+            <result property="lastPdTime" column="lastPdTime" jdbcType="VARCHAR"/>
+            <result property="pdUid" column="pdUid" jdbcType="INTEGER"/>
+            <result property="mdId" column="mdId" jdbcType="INTEGER"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,createTime,createBy,
+        updateBy,count,startTime,
+        lastPdTime,pdUid,mdId
+    </sql>
+</mapper>

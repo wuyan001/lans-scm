@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrdersSaleOutinvMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrdersSaleOutinv">
+            <id property="id" column="id" />
+            <result property="code" column="code" />
+            <result property="createTime" column="createTime" />
+            <result property="createBy" column="createBy" />
+            <result property="inventoryName" column="inventoryName" />
+            <result property="inventoryId" column="inventoryId" />
+            <result property="operatorName" column="operatorName" />
+            <result property="operatorUid" column="operatorUid" />
+            <result property="operatorPhone" column="operatorPhone" />
+            <result property="orderSaleIds" column="orderSaleIds" />
+            <result property="enterpriseId" column="enterpriseId" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,code,createTime,createBy,inventoryName,inventoryId,
+        operatorName,operatorUid,operatorPhone,orderSaleIds,enterpriseId
+    </sql>
+</mapper>

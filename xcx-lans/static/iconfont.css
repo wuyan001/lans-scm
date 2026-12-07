@@ -1,0 +1,45 @@
+@font-face {
+  font-family: "lans"; /* Project id 3823304 */
+  src:  url('iconfont.ttf') format('truetype');
+}
+
+.lans {
+  font-family: "lans" !important;
+  font-size: 16px;
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.icon-dantupailie:before {
+  content: "\e600";
+}
+
+.icon-chenggong:before {
+  content: "\e60a";
+}
+
+.icon-dianzicheng:before {
+  content: "\e7fc";
+}
+
+.icon-icongongju:before {
+  content: "\e60b";
+}
+
+.icon-shuoming:before {
+  content: "\e64f";
+}
+
+.icon-50wenti:before {
+  content: "\e63d";
+}
+
+.icon-lianxifangshi:before {
+  content: "\e691";
+}
+
+.icon-zhinan:before {
+  content: "\e626";
+}
+

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrderItemRukuMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrderItemRuku">
+            <id property="id" column="id" jdbcType="INTEGER"/>
+            <result property="orderItemId" column="orderItemId" jdbcType="BIGINT"/>
+            <result property="inCount" column="inCount" jdbcType="VARCHAR"/>
+            <result property="inOrderId" column="inOrderId" jdbcType="INTEGER"/>
+            <result property="uid" column="uid" jdbcType="INTEGER"/>
+            <result property="uname" column="uname" jdbcType="VARCHAR"/>
+            <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
+            <result property="goodsId" column="goodsId" jdbcType="INTEGER"/>
+            <result property="inventoryName" column="inventoryName" jdbcType="VARCHAR"/>
+            <result property="inventoryId" column="inventoryId" jdbcType="INTEGER"/>
+            <result property="tempStoreCount" column="tempStoreCount" jdbcType="VARCHAR"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,orderItemId,inCount,
+        inOrderId,uid,uname,
+        updateTime,goodsId,inventoryName,
+        inventoryId,tempStoreCount
+    </sql>
+</mapper>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.XyItemMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.XyItem">
+            <id property="id" column="id" jdbcType="INTEGER"/>
+            <result property="goodsId" column="goodsId" jdbcType="INTEGER"/>
+            <result property="goodsName" column="goodsName" jdbcType="VARCHAR"/>
+            <result property="goodsSpec" column="goodsSpec" jdbcType="VARCHAR"/>
+            <result property="goodsUnit" column="goodsUnit" jdbcType="VARCHAR"/>
+            <result property="orderCount" column="orderCount" jdbcType="VARCHAR"/>
+            <result property="orderId" column="orderId" jdbcType="INTEGER"/>
+            <result property="supplierId" column="supplierId" jdbcType="INTEGER"/>
+            <result property="supplierName" column="supplierName" jdbcType="VARCHAR"/>
+            <result property="goodsPrice" column="goodsPrice" jdbcType="VARCHAR"/>
+            <result property="ps" column="ps" jdbcType="VARCHAR"/>
+            <result property="cgId" column="cgId" jdbcType="INTEGER"/>
+            <result property="supplierIds" column="supplierIds" jdbcType="VARCHAR"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,goodsId,goodsName,
+        goodsSpec,goodsUnit,orderCount,
+        orderId,supplierId,supplierName,
+        goodsPrice,ps,cgId,
+        supplierIds
+    </sql>
+</mapper>

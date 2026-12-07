@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrderItemFjMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrderItemFj">
+            <id property="id" column="id" jdbcType="INTEGER"/>
+            <result property="orderItemId" column="orderItemId" jdbcType="INTEGER"/>
+            <result property="uid" column="uid" jdbcType="INTEGER"/>
+            <result property="uname" column="uname" jdbcType="VARCHAR"/>
+            <result property="fjCount" column="fjCount" jdbcType="VARCHAR"/>
+            <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,orderItemId,uid,
+        uname,fjCount,updateTime
+    </sql>
+</mapper>

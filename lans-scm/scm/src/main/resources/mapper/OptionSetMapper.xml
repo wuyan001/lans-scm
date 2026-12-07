@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OptionSetMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OptionSet">
+        <id property="id" column="id" />
+        <result property="label" column="label" />
+        <result property="enterpriseId" column="enterpriseId" />
+    </resultMap>
+    <resultMap id="OptionSetWithValuesResultMap" type="com.lans.scm.bean.OptionSet">
+        <id property="id" column="id"/>
+        <result property="label" column="label"/>
+        <result property="enterpriseId" column="enterpriseId"/>
+        <collection property="values" ofType="com.lans.scm.bean.OptionValue">
+            <id property="id" column="id"/>
+            <result property="pid" column="pid"/>
+            <result property="text" column="text"/>
+        </collection>
+    </resultMap>
+    <resultMap id="OptionSetWithValuesResultMap2" type="com.lans.scm.bean.OptionSet">
+        <id property="id" column="id"/>
+        <result property="label" column="label"/>
+        <result property="enterpriseId" column="enterpriseId"/>
+        <collection property="values" ofType="com.lans.scm.bean.OptionValue">
+            <id property="id" column="values_id"/>
+            <result property="pid" column="values_pid"/>
+            <result property="text" column="values_text"/>
+        </collection>
+    </resultMap>
+
+
+    <sql id="Base_Column_List">
+        id,label,enterpriseId
+    </sql>
+
+    <select id="selectByEnterpriseIdWithValues4" resultMap="OptionSetWithValuesResultMap2">
+        SELECT
+            os.id, os.label, os.enterpriseId,
+            ov.id AS values_id,
+            ov.pid AS values_pid,
+            ov.text AS values_text
+        FROM
+            option_set os
+                LEFT JOIN
+            option_value ov ON ov.pid = os.id
+        WHERE
+            os.enterpriseId = #{enterpriseId}
+    </select>
+</mapper>

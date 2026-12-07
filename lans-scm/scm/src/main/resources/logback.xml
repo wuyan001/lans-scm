@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<configuration debug="false"  xmlns="http://ch.qos.logback/xml/ns/logback"
+               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xsi:schemaLocation="http://ch.qos.logback/xml/ns/logback
+                https://raw.githubusercontent.com/enricopulatzo/logback-XSD/master/src/main/xsd/logback.xsd">
+
+    <appender name="STOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>
+                %cyan([%thread]) %yellow(%-5level) %green(%logger{100}).%boldRed(%method)-%boldMagenta(%line) - %blue(%msg%n)
+            </pattern>
+        </encoder>
+    </appender>
+
+    <appender name="myFile" class="ch.qos.logback.core.FileAppender">
+        <file>c:/logs/a.log</file>
+        <!-- 默认追加 -->
+        <encoder>
+            <pattern>
+                %cyan([%thread]) %yellow(%-5level) %green(%logger{100}).%boldRed(%method)-%boldMagenta(%line) - %blue(%msg%n)
+            </pattern>
+        </encoder>
+        <!-- 在附加器FileAppender下面 设置true 日志是安全写入 效率低 -->
+        <prudent>true</prudent>
+    </appender>
+
+    <!-- additivity:false 禁止重复打印日志 -->
+
+    <!-- 让SpringBoot内部日志ERROR级别 减少日志输出 -->
+    <logger name="org.springframework" level="ERROR" additivity="false">
+        <appender-ref ref="STOUT"/>
+    </logger>
+
+<!--    &lt;!&ndash; 让mybatis整合包日志ERROR 减少日志输出 &ndash;&gt;-->
+    <logger name="org.mybatis" level="INFO" additivity="false">
+        <appender-ref ref="STOUT"/>
+    </logger>
+
+<!--    &lt;!&ndash; 让ibatis 日志ERROR 减少日志输出 &ndash;&gt;-->
+    <logger name="org.apache.ibatis" level="INFO" additivity="false">
+        <appender-ref ref="STOUT"/>
+    </logger>
+
+   <!-- tomcat日志,可记录ip与端口等-->
+    <logger name="org.apache" level="ERROR" additivity="false">
+        <appender-ref ref="STOUT"/>
+    </logger>
+
+    <!-- 我们自己开发的程序为DEBUG -->
+    <logger name="com.lans.scm" level="DEBUG" additivity="false">
+        <appender-ref ref="STOUT"/>
+    </logger>
+
+
+    <logger name="com.baomidou" level="ERROR" additivity="false">
+        <appender-ref ref="STOUT"/>
+    </logger>
+
+    <logger name="com.zaxxer" level="ERROR" additivity="false">
+        <appender-ref ref="STOUT"/>
+    </logger>
+
+
+
+<!--    &lt;!&ndash; root级别开debug 子目录根据需要关闭 &ndash;&gt;-->
+    <root level="DEBUG">
+        <appender-ref ref="STOUT"/>
+<!--        <appender-ref ref="myFile"/>-->
+    </root>
+</configuration>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrderItemMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrderItem">
+            <id property="id" column="id" jdbcType="BIGINT"/>
+            <result property="goodsName" column="goodsName" jdbcType="VARCHAR"/>
+            <result property="goodsSpec" column="goodsSpec" jdbcType="VARCHAR"/>
+            <result property="goodsPrice" column="goodsPrice" jdbcType="VARCHAR"/>
+            <result property="goodsCode" column="goodsCode" jdbcType="VARCHAR"/>
+            <result property="goodsId" column="goodsId" jdbcType="INTEGER"/>
+            <result property="mdId" column="mdId" jdbcType="BIGINT"/>
+            <result property="supplierId" column="supplierId" jdbcType="INTEGER"/>
+            <result property="orderCount" column="orderCount" jdbcType="VARCHAR"/>
+            <result property="state" column="state" jdbcType="INTEGER"/>
+            <result property="orderType" column="orderType" jdbcType="INTEGER"/>
+            <result property="orderId" column="orderId" jdbcType="BIGINT"/>
+            <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
+            <result property="goodsType" column="goodsType" jdbcType="VARCHAR"/>
+            <result property="updateBy" column="updateBy" jdbcType="VARCHAR"/>
+            <result property="unit" column="unit" jdbcType="VARCHAR"/>
+            <result property="plainTime" column="plainTime" jdbcType="DATE"/>
+            <result property="image64" column="image64" jdbcType="VARCHAR"/>
+            <result property="actualCount" column="actualCount" jdbcType="VARCHAR"/>
+            <result property="actualPrice" column="actualPrice" jdbcType="VARCHAR"/>
+            <result property="ysTime" column="ysTime" jdbcType="VARCHAR"/>
+            <result property="subids" column="subids" jdbcType="VARCHAR"/>
+            <result property="dzPrice" column="dzPrice" jdbcType="VARCHAR"/>
+    </resultMap>
+
+</mapper>

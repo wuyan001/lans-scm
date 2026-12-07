@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.PdItemMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.PdItem">
+            <id property="id" column="id" jdbcType="BIGINT"/>
+            <result property="orderItemId" column="orderItemId" jdbcType="BIGINT"/>
+            <result property="countPd" column="countPd" jdbcType="VARCHAR"/>
+            <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
+            <result property="pid" column="pid" jdbcType="BIGINT"/>
+            <result property="goodsId" column="goodsId" jdbcType="BIGINT"/>
+            <result property="goodsPrice" column="goodsPrice" jdbcType="VARCHAR"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,orderItemId,countPd,
+        updateTime,pid,goodsId,
+        goodsPrice
+    </sql>
+</mapper>

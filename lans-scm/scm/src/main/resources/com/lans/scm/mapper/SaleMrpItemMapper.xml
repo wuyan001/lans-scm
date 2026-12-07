@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.SaleMrpItemMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.SaleMrpItem">
+            <id property="id" column="id" />
+            <result property="saleItemIds" column="saleItemIds" />
+            <result property="lyCount" column="lyCount" />
+            <result property="purchaseCount" column="purchaseCount" />
+            <result property="processCount" column="processCount" />
+            <result property="inventoryAvailableCount" column="inventoryAvailableCount" />
+            <result property="requireCount" column="requireCount" />
+            <result property="outInvCount" column="outInvCount" />
+            <result property="orderId" column="orderId" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,saleItemIds,lyCount,purchaseCount,processCount,inventoryAvailableCount,
+        requireCount,outInvCount,orderId
+    </sql>
+</mapper>

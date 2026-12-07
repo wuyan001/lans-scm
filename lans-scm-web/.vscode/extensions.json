@@ -1,0 +1,19 @@
+{
+  "recommendations": [
+    "christian-kohler.path-intellisense", //自动不全路径
+    "vscode-icons-team.vscode-icons", //侧边栏增加图标颜色
+    "davidanson.vscode-markdownlint", //markdown格式的编辑
+    "ms-azuretools.vscode-docker", //docker
+    "stylelint.vscode-stylelint", //css格式校验修复
+    "bradlc.vscode-tailwindcss", //css的,好像是挺好
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "redhat.vscode-yaml",
+    "csstools.postcss",
+    "mikestead.dotenv",
+    "eamodio.gitlens",
+    "antfu.iconify",
+    "Vue.volar",
+    "kalimahapps.tailwind-config-viewer"
+  ]
+}

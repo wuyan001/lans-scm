@@ -1,0 +1,364 @@
+<script setup lang="ts">
+import { onMounted, ref, h, onBeforeUnmount, onBeforeMount } from "vue";
+import { useHook } from "./hooks/salelisthooks";
+import { PureTableBar } from "@/components/RePureTableBar";
+import { useDetail } from "@/utils/routerskip";
+import PureTable from "@pureadmin/table";
+import { message } from "@/utils/message";
+import { ElMessageBox } from "element-plus";
+import dayjs from "dayjs";
+import { saveAs } from "file-saver";
+import { http_get_array, getList, http_post, http_get } from "@/api/system";
+import { CustomerAttr, list_sale_types, OrderExecuteState } from "@/utils/Common";
+import ExcelJS from "exceljs";
+
+defineOptions({
+  name: "SaleOrderList"
+});
+const { list_data, loading, columns, onSearch, pagination, form } = useHook();
+const ref_from = ref();
+const { toDetail, router } = useDetail();
+
+const resetForm = formRef => {
+  if (!formRef) return;
+  formRef.resetFields();
+  pagination.currentPage = 1;
+  onSearch();
+};
+function onSizeChange(val) {
+  pagination.pageSize = val;
+  onSearch();
+}
+
+const onCurrentChange = val => {
+  pagination.currentPage = val;
+  onSearch();
+};
+const gotoPage = row => {
+  toDetail({ ordersaleId: row.id }, "params", "SaleOrderDetails", "/sale/saledetail/:ordersaleId", "销售订单");
+};
+const gotoPage2 = () => {
+  if (list_select.value.length == 0) {
+    return message("请选择一条数据", { type: "warning" });
+  }
+  const list_select_orderIds = list_select.value.map(order => order.id).join(",");
+  toDetail(
+    { saleorderIds: list_select_orderIds },
+    "params",
+    "SaleMergeOrders",
+    "/sale/salemerge/mergelist/:saleorderIds",
+    "销售合并订单"
+  );
+};
+const list_select = ref([]);
+const handleSelectionChange = val => {
+  list_select.value = val;
+};
+
+// 客户区域数据
+const list_area_property = ref([]);
+const loadAreaProperty = async () => {
+  const { data } = await getList("/customerAre/list");
+  list_area_property.value = data || [];
+};
+
+onMounted(() => {
+  loadAreaProperty();
+});
+// 客户属性选项
+const customerAttrOptions = [
+  { label: "终端客户", value: CustomerAttr.ZHOGNDUAN },
+  { label: "渠道客户", value: CustomerAttr.QUDAO },
+  { label: "合作伙伴", value: CustomerAttr.HEZUO }
+];
+const gotoPage3 = () => {
+  toDetail({}, "params", "CreateSale", "/sale/createsale", "创建销售订单");
+};
+const gotoPage4 = () => {
+  if (list_select.value.length == 0) {
+    return message("请选择一条数据", { type: "warning" });
+  }
+  const list_mrp = list_select.value.filter(item => item.saleMrpId);
+  if (list_mrp.length > 0) {
+    return message(list_mrp[0].customerName + ":" + list_mrp[0].code + "已执行MRP,不可再次执行", {
+      type: "warning"
+    });
+  }
+  //已完成出库的不要选择
+  const list_is_all_chuku = list_select.value.filter(item => item.allToChuku);
+  if (list_is_all_chuku.length > 0) {
+    return message(list_is_all_chuku[0].code + "已出库,不可再次出库", {
+      type: "warning"
+    });
+  }
+  // if (list_select.value.length > 1) {
+  //   return message("只能选择一条数据", { type: "warning" });
+  // }
+  //需要获取采购申请单的详单--合起来的就行
+  const list_order_sale_ids = list_select.value.map(item => item.id).join(",");
+
+  //存起来
+  // sessionStorage.setItem("list_select_items_1", JSON.stringify(list_order_sale_ids));
+  sessionStorage.setItem("list_select_sale_ids", list_order_sale_ids);
+  //然后跳转页面
+  //进行页面跳转
+  toDetail(
+    { orderId: -1 },
+    "params",
+    "CreateMrp",
+    // "/sale/saleoutinv/outitem/:orderId",
+    "/sale/mrp/createMrp/:orderId",
+    "创建mrp"
+  );
+};
+
+const gotoPage6 = () => {
+  if (list_select.value.length == 0) {
+    return message("请选择一条数据", { type: "warning" });
+  }
+
+  //已完成出库的不要选择
+  const list_is_all_chuku = list_select.value.filter(item => item.allToChuku);
+  if (list_is_all_chuku.length > 0) {
+    return message(list_is_all_chuku[0].code + "已出库,不可再次出库", {
+      type: "warning"
+    });
+  }
+  //需要获取采购申请单的详单--合起来的就行
+  const orderIds = list_select.value.map(item => item.id).join(",");
+
+  toDetail({ orderIds: orderIds }, "params", "SaleOutDetail", "/sale/saleoutinv/outitem/:orderIds", "创建销售出库单");
+};
+
+const getSummaries = param => {
+  const { columns, data } = param;
+  const sums = [];
+  columns.forEach((column, index) => {
+    if (index === 0) {
+      sums[index] = h("span", { style: { color: "red" } }, "合计");
+      return;
+    }
+    if (column.property === "count" || column.property === "sum") {
+      const values = data.map(item => Number(item[column.property]));
+      const total = values.reduce((prev, curr) => {
+        const value = Number(curr);
+        if (!isNaN(value)) {
+          return prev + curr;
+        } else {
+          return prev;
+        }
+      }, 0);
+      sums[index] = total.toFixed(2);
+    }
+  });
+  return sums;
+};
+
+const gotoPage5 = row => {
+  if (row.saleMrpId) {
+    toDetail({ mrpId: row.saleMrpId }, "params", "ShowMrp", "/sale/mrp/showMrp/:mrpId", "查看mrp");
+  }
+};
+const exportOrders = async () => {
+  if (list_select.value.length == 0) {
+    return message("请选择一条数据", { type: "warning" });
+  }
+  loading.value = true;
+  let list_select_order_ids = list_select.value.map(item => item.id).join(",");
+  //依据此ids进行查询
+  const { data } = await http_get_array("/sale/getByIds", { orderIds: list_select_order_ids });
+  exportFiles(data);
+};
+
+const exportFiles = (list_items: any[]) => {
+  message("开始导出excel....", { type: "warning" });
+  const work = new ExcelJS.Workbook();
+  const sheet = work.addWorksheet("销售详单");
+  sheet.columns = [
+    { header: "序号", width: 10, style: { alignment: { horizontal: "center" } } },
+    { header: "客户", key: "customerName", width: 32 },
+    { header: "日期", key: "createTimeStr", width: 24 },
+    { header: "名称", key: "goodsName", width: 32 },
+    { header: "规格", key: "goodsSpec", width: 32 },
+    { header: "单位", key: "goodsUnit", width: 18 },
+    { header: "单价", key: "price", width: 18, style: { alignment: { horizontal: "center" } } },
+    { header: "数量", key: "orderCount", width: 18, style: { alignment: { horizontal: "center" } } },
+    { header: "金额", key: "sum", width: 18, style: { alignment: { horizontal: "center" } } },
+    { header: "联系人", key: "linkman", width: 18 },
+    { header: "电话", key: "mobile", width: 18 },
+    { header: "地址", key: "address", width: 64 }
+  ];
+  sheet.addRows(list_items);
+
+  //合计---合计数量---合计金额
+  var total_count = 0;
+  var total_money = 0;
+
+  for (let item of list_items) {
+    total_count = total_count + item.orderCount;
+    total_money = total_money + item.itemSum;
+  }
+
+  sheet.eachRow((row, rowNumber) => {
+    //序号
+    if (rowNumber >= 2) {
+      row.getCell(1).value = rowNumber - 1;
+      row.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
+      // row.getCell(6).alignment = { horizontal: "center", vertical: "middle" };
+      // row.getCell(7).alignment = { horizontal: "center", vertical: "middle" };
+      // row.getCell(8).alignment = { horizontal: "center", vertical: "middle" };
+      // row.getCell(9).alignment = { horizontal: "center", vertical: "middle" };
+    }
+  });
+
+  //增加一行---合计
+  const rowValues = [];
+  rowValues[1] = "合计";
+  rowValues[8] = total_count.toFixed(2);
+  rowValues[9] = total_money.toFixed(2);
+  sheet.addRow(rowValues);
+
+  let currTime = dayjs().format("YYYY-MM-DD HH:mm:ss");
+  const file_name = "销售明细" + currTime + ".xlsx";
+  work.xlsx.writeBuffer().then(buffer => {
+    let blob = new Blob([buffer], { type: "text/plain;charset=utf-8" });
+    saveAs(blob, file_name);
+  });
+  loading.value = false;
+};
+const deleteOrder = row => {
+  if (row.mdId) {
+    return message("此单据为门店订单,联系店管理员进行删除", { type: "warning" });
+  }
+  if (row.executeState != OrderExecuteState.NOT) {
+    return message("请勿删除正在执行的任务", { type: "warning" });
+  }
+  //1.如果做了mrp运算,或者部分出库了,就不可以删除了
+  ElMessageBox.confirm("确认将删除该数据, 是否继续?", "提示", {
+    confirmButtonText: "确定",
+    cancelButtonText: "取消",
+    type: "warning"
+  }).then(() => {
+    http_get("/sale/deleteById", { orderId: row.id }).then(res => {
+      if (res.code == 200) {
+        message("删除成功", { type: "success" });
+        onSearch();
+      }
+    });
+  });
+};
+</script>
+
+<template>
+  <div>
+    <PureTableBar title="销售订单列表" :columns="columns" @refresh="onSearch">
+      <template #buttons>
+        <div class="flex items-center">
+          <el-form ref="ref_from" :model="form" inline style="margin-right: 8px" @submit.prevent="onSearch">
+            <el-form-item prop="custName">
+              <span style="font-size: 13px; width: 60px">客户:</span>
+              <el-input v-model="form.custName" style="width: 160px" size="small" class="inline-block" clearable />
+            </el-form-item>
+            <el-form-item prop="settleCustName">
+              <span style="font-size: 13px; width: 60px">结算客户:</span>
+              <el-input
+                v-model="form.settleCustName"
+                style="width: 160px"
+                size="small"
+                class="inline-block"
+                clearable />
+            </el-form-item>
+            <el-form-item prop="custTypeName">
+              <span style="font-size: 13px; width: 60px">客户类别:</span>
+              <el-input v-model="form.custTypeName" style="width: 160px" size="small" class="inline-block" clearable />
+            </el-form-item>
+            <el-form-item prop="linkman">
+              <span style="font-size: 13px; width: 60px">联系人:</span>
+              <el-input v-model="form.linkman" style="width: 160px" size="small" class="inline-block" clearable />
+            </el-form-item>
+            <el-form-item prop="custAreId">
+              <span style="font-size: 13px; width: 60px">客户区域:</span>
+              <el-select v-model="form.custAreId" style="width: 160px" size="small" clearable placeholder="请选择">
+                <el-option v-for="item in list_area_property" :key="item.id" :label="item.name" :value="item.id" />
+              </el-select>
+            </el-form-item>
+            <el-form-item prop="custAttr">
+              <span style="font-size: 13px; width: 60px">客户属性:</span>
+              <el-select v-model="form.custAttr" style="width: 160px" size="small" clearable placeholder="请选择">
+                <el-option
+                  v-for="item in customerAttrOptions"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value" />
+              </el-select>
+            </el-form-item>
+
+            <el-form-item prop="date">
+              <span style="font-size: 13px; width: 60px">订单日期:</span>
+              <el-date-picker
+                v-model="form.date"
+                style="width: 220px"
+                value-format="YYYY-MM-DD"
+                format="YYYY-MM-DD"
+                :clearable="false"
+                type="daterange"
+                range-separator="至"
+                size="small" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" native-type="submit" size="small" plain>搜索 </el-button>
+              <el-button type="primary" size="small" plain @click="gotoPage2">合并查看 </el-button>
+              <el-button plain size="small" @click="resetForm(ref_from)"> 重置 </el-button>
+              <el-button type="primary" style="margin-left: 32px" size="small" @click="gotoPage3()">
+                单据创建
+              </el-button>
+              <el-button type="primary" plain size="small" @click="gotoPage4()"> MRP运算 </el-button>
+              <el-button type="primary" plain size="small" @click="gotoPage6()"> 生成出库单 </el-button>
+              <el-button type="primary" style="margin-left: 32px" plain size="small" @click="exportOrders()">
+                导出
+              </el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+      </template>
+      <template v-slot="{ dynamicColumns }">
+        <pure-table
+          ref="ref_table"
+          :border="true"
+          adaptive
+          size="small"
+          highlight-current-row
+          :data="list_data"
+          showSummary
+          :summary-method="getSummaries"
+          :columns="dynamicColumns"
+          :loading="loading"
+          row-key="id"
+          :header-cell-style="{
+            background: 'var(--el-table-row-hover-bg-color)',
+            color: 'var(--el-text-color-primary)'
+          }"
+          :pagination="pagination"
+          :paginationSmall="true"
+          @selection-change="handleSelectionChange"
+          @page-size-change="onSizeChange"
+          @page-current-change="onCurrentChange">
+          <template #operation="{ row }">
+            <el-button type="primary" link size="small" @click="gotoPage(row)">查看 </el-button>
+            <el-button type="primary" link size="small" @click="deleteOrder(row)">删除 </el-button>
+          </template>
+
+          <template #saleMrpCode="{ row }">
+            <span class="cursor-pointer select-none" @click="gotoPage5(row)">{{ row.saleMrpCode }}</span>
+          </template>
+        </pure-table>
+      </template>
+    </PureTableBar>
+  </div>
+</template>
+
+<style scoped lang="scss">
+:deep(.el-form-item) {
+  margin-bottom: 0;
+}
+</style>

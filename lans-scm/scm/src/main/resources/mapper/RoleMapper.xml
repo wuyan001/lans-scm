@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.RoleMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.Role">
+            <id property="id" column="id" jdbcType="INTEGER"/>
+            <result property="name" column="name" jdbcType="VARCHAR"/>
+            <result property="tag" column="tag" jdbcType="VARCHAR"/>
+            <result property="remark" column="remark" jdbcType="VARCHAR"/>
+            <result property="editable" column="editable" jdbcType="TINYINT"/>
+            <result property="createTime" column="createTime" jdbcType="TIMESTAMP"/>
+            <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
+            <result property="createBy" column="create_by" jdbcType="VARCHAR"/>
+            <result property="updateBy" column="update_by" jdbcType="VARCHAR"/>
+            <result property="deleteStatus" column="deleteStatus" jdbcType="INTEGER"/>
+    </resultMap>
+
+    <select id="getSelectedRolesByMenuId"  resultMap="BaseResultMap">
+        SELECT r.*
+        FROM
+            role r
+                LEFT JOIN menu_role mr ON mr.role_id = r.id
+        WHERE mr.menu_id = #{menuId,jdbcType=BIGINT}
+    </select>
+</mapper>

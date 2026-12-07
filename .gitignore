@@ -1,0 +1,36 @@
+# ===== 不上传到 GitHub 的子项目 =====
+/xcx-instruction/
+/lansSorting/
+
+# 子仓库 .git 备份目录（本地保留历史，不提交）
+/.git-backup/
+
+# ===== 依赖与构建产物 =====
+node_modules/
+target/
+.gradle/
+unpackage/
+# 注意：lans-scm-web/build 是 vite 构建脚本源码，不可忽略
+/lans-scm-web/dist/
+
+# ===== IDE / 编辑器 =====
+.idea/
+.vs/
+*.iml
+*.ipr
+*.iws
+
+# ===== 日志与缓存 =====
+*.log
+logs/
+.eslintcache
+.stylelintcache
+vite.config.ts.timestamp-*.mjs
+
+# ===== 系统文件 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 本地机器相关配置 =====
+local.properties

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.TaskSerialProductMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.TaskSerialProduct">
+            <id property="id" column="id" />
+            <result property="taskId" column="taskId" />
+            <result property="taskRkId" column="taskRkId" />
+            <result property="goodsId" column="goodsId" />
+            <result property="goodsName" column="goodsName" />
+            <result property="createTime" column="createTime" />
+            <result property="serialCode" column="serialCode" />
+            <result property="enterpriseId" column="enterpriseId" />
+            <result property="canuse" column="canuse" />
+            <result property="inventoryId" column="inventoryId" />
+            <result property="inventoryName" column="inventoryName" />
+            <result property="rkCode" column="rkCode" />
+            <result property="ptId" column="ptId" />
+            <result property="ptmId" column="ptmId" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,taskId,taskRkId,goodsId,goodsName,createTime,
+        serialCode,enterpriseId,canuse,inventoryId,inventoryName,
+        rkCode,ptId,ptmId
+    </sql>
+</mapper>

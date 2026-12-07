@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrderItemDzsMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrderItemDzs">
+            <id property="id" column="id" jdbcType="BIGINT"/>
+            <result property="ysItemId" column="ysItemId" jdbcType="BIGINT"/>
+            <result property="ysOrderId" column="ysOrderId" jdbcType="BIGINT"/>
+            <result property="dzTime" column="dzTime" jdbcType="VARCHAR"/>
+            <result property="dzPs" column="dzPs" jdbcType="VARCHAR"/>
+            <result property="dzOrderCount" column="dzOrderCount" jdbcType="VARCHAR"/>
+            <result property="dzPrice" column="dzPrice" jdbcType="VARCHAR"/>
+            <result property="actualPrice" column="actualPrice" jdbcType="VARCHAR"/>
+            <result property="uid" column="uid" jdbcType="INTEGER"/>
+            <result property="roleType" column="roleType" jdbcType="INTEGER"/>
+            <result property="type" column="type" jdbcType="INTEGER"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,ysItemId,ysOrderId,
+        dzTime,dzPs,dzOrderCount,
+        dzPrice,actualPrice,uid,roleType,type
+    </sql>
+    <select id="listByOrderId" resultType="com.lans.scm.bean.OrderItemDzs">
+        select * from order_item_dzs where ysOrderId = #{orderId}
+    </select>
+
+
+</mapper>

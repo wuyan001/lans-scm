@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.GoodsBomReplaceMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.GoodsBomReplace">
+            <id property="id" column="id" />
+            <result property="goodsBomId" column="goodsBomId" />
+            <result property="goodsId" column="goodsId" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,goodsBomId,goodsId
+    </sql>
+</mapper>

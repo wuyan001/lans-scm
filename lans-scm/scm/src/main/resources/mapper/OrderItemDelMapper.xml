@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.OrderItemDelMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.OrderItemDel">
+            <id property="id" column="id" jdbcType="INTEGER"/>
+            <result property="orderItemId" column="orderItemId" jdbcType="BIGINT"/>
+            <result property="psCount" column="psCount" jdbcType="VARCHAR"/>
+            <result property="pid" column="pid" jdbcType="INTEGER"/>
+            <result property="uid" column="uid" jdbcType="INTEGER"/>
+            <result property="uname" column="uname" jdbcType="VARCHAR"/>
+            <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
+            <result property="goodsId" column="goodsId" jdbcType="INTEGER"/>
+            <result property="psPrice" column="psPrice" jdbcType="VARCHAR"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,orderItemId,psCount,
+        pid,uid,uname,
+        updateTime,goodsId,psPrice
+    </sql>
+</mapper>

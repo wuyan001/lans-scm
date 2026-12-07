@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lans.scm.mapper.PretaskbomItemMapper">
+
+    <resultMap id="BaseResultMap" type="com.lans.scm.bean.PretaskbomItem">
+            <id property="id" column="id" />
+            <result property="pretaskId" column="pretaskId" />
+            <result property="taskCount" column="taskCount" />
+            <result property="goodsName" column="goodsName" />
+            <result property="unit" column="unit" />
+            <result property="pid" column="pid" />
+            <result property="spec" column="spec" />
+            <result property="spuspecs" column="spuspecs" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,pretaskId,taskCount,goodsName,unit,pid,
+        spec,spuspecs
+    </sql>
+</mapper>
