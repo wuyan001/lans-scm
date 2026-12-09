@@ -1,6 +1,9 @@
 # ===== 不上传到 GitHub 的子项目 =====
 /xcx-instruction/
 /lansSorting/
+/.qoder/
+.qoderignore
+AGENTS.md
 
 # 子仓库 .git 备份目录（本地保留历史，不提交）
 /.git-backup/
