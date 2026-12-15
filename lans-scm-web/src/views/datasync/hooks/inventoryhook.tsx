@@ -1,7 +1,6 @@
 import { onMounted, reactive, ref } from "vue";
 import type { PaginationProps } from "@pureadmin/table";
-import { getList, http_get_array_page, http_post } from "@/api/system";
-import { handleTree } from "@/utils/tree";
+import { getList, http_get_array_page } from "@/api/system";
 import { message } from "@/utils/message";
 
 export function useInventoryHook() {
@@ -62,6 +61,12 @@ export function useInventoryHook() {
       align: "left",
       width: 180,
       showOverflowTooltip: true
+    },
+    {
+      label: "操作",
+      slot: "operation",
+      width: 100,
+      fixed: "right"
     }
   ];
 

@@ -12,7 +12,6 @@ public interface InventoryFlowService extends IService<InventoryFlow> {
       public boolean saveByPdItem(PdItem item, InventoryItems inventoryItem);
       public boolean saveByTuiHuoItem(OrderItemReturn item, InventoryItems inventoryItem);
       public boolean saveByYsRuKuItem(OrderItemRuku item, InventoryItems inventoryItem);
-      public boolean saveByYsChukuItem(OrderItemChuku item, InventoryItems inventoryItem);
       public boolean saveByYsAutoChuKuItem(OrderItemChuku item, InventoryItems inventoryItem);
       public boolean saveByPickChuKuItem(OrderItemChuku item, InventoryItems inventoryItem);
 
@@ -24,6 +23,12 @@ public interface InventoryFlowService extends IService<InventoryFlow> {
       public boolean saveByTaskLlCkItem(Task task,TaskLlCkItem item, InventoryItems inventoryItem);
       //增加生产入库记录
       public boolean saveByTaskScRkItem(Task task,TaskScRk item, InventoryItems inventoryItem);
+      //增加销售退货入库记录---itemId对应退货详单的id
+      public boolean saveBySaleReturnItem(OrdersSaleReturn order, OrderItemSaleReturn item, InventoryItems inventoryItem);
+      //增加借出出库记录---itemId对应借出详单的id
+      public boolean saveByLendOutItem(LendOrder order, LendOrderItem item, InventoryItems inventoryItem);
+      //增加借出归还入库记录---itemId对应借出详单的id
+      public boolean saveByLendReturnItem(LendOrder order, LendOrderItem item, InventoryItems inventoryItem);
 
 
 

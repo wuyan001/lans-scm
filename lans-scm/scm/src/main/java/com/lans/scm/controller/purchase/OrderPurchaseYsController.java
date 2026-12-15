@@ -94,8 +94,8 @@ public class OrderPurchaseYsController {
                 //回写配送方式---直送也需要进行回写
                 //1.生成对应关系
 //                if (!StrUtil.isEmptyIfStr(item.getOrderItemSaleIds())){
-                if (!StrUtil.isEmptyIfStr(item.getOrderItemSaleIds())  && !StrUtil.isEmptyIfStr(item.getFromMdOrderItemIds())){
-                    List<Long> list_order_item_ids = Arrays.stream(item.getFromMdOrderItemIds().split(",")).map(Long::parseLong).toList();
+                if (!StrUtil.isEmptyIfStr(item.getOrderItemSaleIds())){
+                    List<Long> list_order_item_ids = LansTools.toLongIds(item.getFromMdOrderItemIds());
                     for (Long orderItemId : list_order_item_ids) {
                         if (order.getDeliveryType() == DeliveryType.DAISONG){
                             OrderItem orderItem = orderItemService.getById(orderItemId);
@@ -145,7 +145,8 @@ public class OrderPurchaseYsController {
     }
 
     @GetMapping("/list")
-    public Result list(int currentPage, int pageSize, LocalDate startDate, LocalDate endDate, int purchaseType) {
+    public Result list(int currentPage, int pageSize, LocalDate startDate, LocalDate endDate, int purchaseType,
+                       @RequestParam(required = false) Integer payState) {
         //1.获取总部
         Dept dept_pszx = deptService.getPszxDept(LansTools.getEnterPriseId());
         LocalDate endDate2 = endDate.plusDays(1);//手动增加一天---因为createtime是datetime格式
@@ -170,6 +171,10 @@ public class OrderPurchaseYsController {
             wrapper.isNotNull(OrdersPurchase::getYsTime);
         }else  if (purchaseType == 5){//已入库
             wrapper.isNotNull(OrdersPurchase::getConvertNextOrderTime);
+        }
+        //付款状态过滤:0未付款,1部分付款,2已付款;空为全部
+        if (payState != null) {
+            wrapper.eq(OrdersPurchase::getPayState, payState);
         }
 
 

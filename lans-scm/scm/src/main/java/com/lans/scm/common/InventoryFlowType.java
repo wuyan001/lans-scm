@@ -23,6 +23,12 @@ public class InventoryFlowType {
     public final static  int  SCLLCK = 8; //有触发源
     //生产入库
     public final static  int  SCRk = 9; //有触发源
+    //销售退货---客户退货入库
+    public final static  int  SALETUIHUO = 10; //有触发源
+    //借出出库---借出时库存减少
+    public final static  int  LENDCHUKU = 11; //有触发源
+    //借出归还入库---归还时库存增加
+    public final static  int  LENDRUKU = 12; //有触发源
 
 
     public static String getType(int type){
@@ -45,6 +51,12 @@ public class InventoryFlowType {
                 return "生产领料出库";
             case SCRk:
                 return "生产入库";
+            case SALETUIHUO:
+                return "销售退货";
+            case LENDCHUKU:
+                return "借出出库";
+            case LENDRUKU:
+                return "借出归还入库";
             default:
                 return "未知";
         }

@@ -3,6 +3,8 @@ import { computed, ref } from "vue";
 import { useInventoryHook } from "./hooks/inventoryhook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import PureTable from "@pureadmin/table";
+import { http_get_array } from "@/api/system";
+import { openInventoryFlowDialog } from "./components/openinventoryflowdialog";
 
 defineOptions({
   name: "InventoryList"
@@ -63,6 +65,27 @@ const cancelSelectInventory = () => {
   //只取消当前模块里的选择项
   const list_inventoryIds = list_inventory_default.value.map(item => item.id);
   form.inventoryIds = form.inventoryIds.filter(inventoryId => !list_inventoryIds.includes(inventoryId));
+};
+
+//序列号弹窗
+const dialog_serial_visible = ref(false);
+const loading_serial = ref(false);
+const list_serialCode = ref<any[]>([]);
+const curr_goods_name = ref("");
+const openSerialDialog = async row => {
+  curr_goods_name.value = row.goods?.name ?? "";
+  list_serialCode.value = [];
+  dialog_serial_visible.value = true;
+  loading_serial.value = true;
+  try {
+    const { data } = await http_get_array("/inventory/listCanUseSerialCode", {
+      goodsId: row.goods?.id,
+      inventoryIds: form.inventoryIds?.join(",")
+    });
+    list_serialCode.value = data || [];
+  } finally {
+    loading_serial.value = false;
+  }
 };
 </script>
 
@@ -135,9 +158,38 @@ const cancelSelectInventory = () => {
             color: 'var(--el-text-color-primary)'
           }"
           @page-size-change="onSizeChange"
-          @page-current-change="onCurrentChange" />
+          @page-current-change="onCurrentChange">
+          <template #operation="{ row }">
+            <el-button class="reset-margin" link type="primary" size="small" @click="openInventoryFlowDialog(row.id)">
+              流水
+            </el-button>
+            <el-button
+              v-if="row.goods?.sn && Number(row.count) > 0"
+              type="primary"
+              size="small"
+              link
+              plain
+              @click="openSerialDialog(row)">
+              序列
+            </el-button>
+          </template>
+        </pure-table>
       </template>
     </PureTableBar>
+
+    <!-- 序列号弹窗 -->
+    <el-dialog v-model="dialog_serial_visible" :title="`序列号 - ${curr_goods_name}`" width="500" draggable>
+      <el-table
+        v-loading="loading_serial"
+        :data="list_serialCode"
+        size="small"
+        border
+        max-height="420"
+        empty-text="暂无可用序列号">
+        <el-table-column type="index" label="序号" width="90" align="center" />
+        <el-table-column property="serialCode" label="序列号" align="center" min-width="160" show-overflow-tooltip />
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 

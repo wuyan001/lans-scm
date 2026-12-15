@@ -54,6 +54,12 @@ export function useHook() {
       align: "center"
     },
     {
+      label: "退货数量",
+      slot: "returnCount",
+      width: 110,
+      align: "center"
+    },
+    {
       label: "订单金额",
       prop: "sum",
       sortable: true,

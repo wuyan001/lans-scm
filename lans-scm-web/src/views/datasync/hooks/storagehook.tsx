@@ -1,9 +1,9 @@
-import { CSSProperties, onBeforeMount, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { onBeforeMount, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import type { PaginationProps } from "@pureadmin/table";
-import { getList, http_get, http_post } from "@/api/system";
+import { getList, http_post } from "@/api/system";
 import { handleTree } from "@/utils/tree";
 import dayjs from "dayjs";
-import { getInventoryFlowType, InventoryFlowType } from "@/utils/Common";
+import { getInventoryFlowType } from "@/utils/Common";
 
 export function useHooks() {
   const loading = ref(false);
@@ -21,7 +21,10 @@ export function useHooks() {
     { id: 6, name: "销售出库" },
     { id: 7, name: "采购入库" },
     { id: 8, name: "生产领料出库" },
-    { id: 9, name: "生产入库" }
+    { id: 9, name: "生产入库" },
+    { id: 10, name: "销售退货" },
+    { id: 11, name: "借出出库" },
+    { id: 12, name: "借出归还入库" }
   ]);
   const startOfMonth = dayjs().startOf("month").format("YYYY-MM-DD"); // 当月 1 号
   const endOfMonth = dayjs().endOf("month").format("YYYY-MM-DD"); // 当月月底
@@ -36,43 +39,42 @@ export function useHooks() {
     {
       label: "序号",
       type: "index",
-      fixed: true,
+      fixed: "left",
       width: 50,
       align: "center"
     },
     {
       label: "物料名称",
       prop: "goodsName",
-      fixed: true,
+      fixed: "left",
       align: "left",
       minWidth: 220,
-      showOverflowTooltip: true,
-      fixed: true
+      showOverflowTooltip: true
     },
     {
       label: "规格",
       prop: "goodsSpec",
       minWidth: 120,
       showOverflowTooltip: true,
-      fixed: true
+      fixed: "left"
     },
     {
       label: "物料编码",
       prop: "goodsCode",
       align: "left",
-      fixed: true
+      fixed: "left"
     },
     {
       label: "仓库",
       prop: "inventoryName",
       minWidth: 180,
-      fixed: true
+      fixed: "left"
     },
     {
       label: "日期",
       prop: "createTime",
       minWidth: 180,
-      fixed: true
+      fixed: "left"
       // formatter: row => {
       //   return row.createTime?.split(" ")[0] || "";
       // }
@@ -81,7 +83,7 @@ export function useHooks() {
     {
       label: "出入库类型",
       minWidth: 120,
-      fixed: true,
+      fixed: "left",
       formatter: row => {
         if (parseFloat(row.afterStoreCount) > parseFloat(row.beforeStoreCount)) {
           return "入库";
@@ -151,14 +153,6 @@ export function useHooks() {
         return (row.afterStoreCount * row.afterCostPrice).toFixed(2);
       }
     },
-    {
-      label: "来源单据类型",
-      prop: "type",
-      minWidth: 120,
-      formatter: row => {
-        return getInventoryFlowType(row.type);
-      }
-    },
 
     {
       label: "单据编号",
@@ -173,6 +167,21 @@ export function useHooks() {
       prop: "triggerSource",
       minWidth: 150,
       showOverflowTooltip: true
+    },
+    {
+      label: "来源单据类型",
+      prop: "type",
+      minWidth: 120,
+      formatter: row => {
+        return getInventoryFlowType(row.type);
+      },
+      fixed: "right"
+    },
+    {
+      label: "操作",
+      width: 80,
+      slot: "operation",
+      fixed: "right"
     }
   ];
   const pagination = reactive<PaginationProps>({

@@ -70,6 +70,14 @@ export function useHook() {
       width: 80
     },
     {
+      label: "付款状态",
+      showOverflowTooltip: true,
+      width: 110,
+      align: "center",
+      prop: "payState",
+      slot: "payState"
+    },
+    {
       label: "配送方式",
       width: 140,
       align: "center",
@@ -85,7 +93,7 @@ export function useHook() {
     {
       label: "操作",
       slot: "operation",
-      width: 120,
+      width: 150,
       fixed: "right"
     }
   ];
@@ -103,7 +111,8 @@ export function useHook() {
   const ref_dialog = ref();
   const form = reactive({
     date: [start_date, end_date] as [string, string],
-    purchaseType: 1
+    purchaseType: 1,
+    payState: "" as any
   });
   onMounted(() => {
     onSearch();
@@ -125,12 +134,14 @@ export function useHook() {
     sessionStorage.setItem("dateRange11", form.date.join(","));
   });
   const onSearch = async () => {
+    loading.value = true;
     const { data } = await http_get_array_page("/orderPurchaseYs/list", {
       currentPage: pagination.currentPage,
       pageSize: pagination.pageSize,
       startDate: form.date[0],
       endDate: form.date[1],
-      purchaseType: form.purchaseType
+      purchaseType: form.purchaseType,
+      payState: form.payState
     });
     list_data.value = data.records;
     pagination.total = data.total;

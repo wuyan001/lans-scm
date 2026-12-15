@@ -156,7 +156,7 @@ export function useHooks() {
     },
     {
       label: "操作",
-      width: 120,
+      width: 150,
       slot: "operation",
       fixed: "right"
     }
@@ -258,7 +258,9 @@ export function useHooks() {
   const endTime = dayjs().add(1, "day").format("YYYY-MM-DD");
   const formdata = reactive({
     createTime: [startTime, endTime] as [string, string],
-    deptId: ""
+    deptId: "",
+    //执行进度: ""为全部
+    executeState: "" as number | string
   });
   const pagination = reactive<PaginationProps>({
     total: 0,
@@ -293,6 +295,7 @@ export function useHooks() {
     const { data } = await http_get_array_page("/pretask/listPreTask", {
       startTime: formdata.createTime[0],
       endTime: formdata.createTime[1],
+      executeState: formdata.executeState,
       currentPage: pagination.currentPage,
       pageSize: pagination.pageSize
     });
@@ -448,29 +451,35 @@ export function useHooks() {
       beforeSure(done) {
         if (row.bomSureTime) {
           done();
-        } else {
-          //在此处弹窗再次进行确认
-          ElMessageBox.confirm("当BOM确认后，将无法修改BOM", "确认BOM吗？", {
-            confirmButtonText: "确认",
-            cancelButtonText: "取消",
-            draggable: true,
-            type: "warning"
-          }).then(() => {
-            let list_bom = ref_bom_dialog.value.list_bom;
-
-            let url = "/pretask/confirmPretaskBom?ptId=" + row.id;
-            http_post(url, list_bom).then(res => {
-              if (res.code == 200) {
-                message("确认BOM成功", { type: "success" });
-                //更新pretask上bom的时间
-                row.bomSureTime = dayjs().format("YYYY-MM-DD HH:mm:ss");
-                done();
-              } else {
-                message("确认BOM失败", { type: "error" });
-              }
-            });
-          });
+          return;
         }
+        //先校验----可替换行的数量合计必须与原始数量一致
+        const check = ref_bom_dialog.value.validateBeforeSure();
+        if (!check.ok) {
+          message(check.msg, { type: "warning" });
+          return;
+        }
+        //在此处弹窗再次进行确认
+        ElMessageBox.confirm("当BOM确认后，将无法修改BOM", "确认BOM吗？", {
+          confirmButtonText: "确认",
+          cancelButtonText: "取消",
+          draggable: true,
+          type: "warning"
+        }).then(() => {
+          let list_bom = ref_bom_dialog.value.list_bom;
+
+          let url = "/pretask/confirmPretaskBom?ptId=" + row.id;
+          http_post(url, list_bom).then(res => {
+            if (res.code == 200) {
+              message("确认BOM成功", { type: "success" });
+              //更新pretask上bom的时间
+              row.bomSureTime = dayjs().format("YYYY-MM-DD HH:mm:ss");
+              done();
+            } else {
+              message(res.msg || "确认BOM失败", { type: "error" });
+            }
+          });
+        });
       }
     });
   };

@@ -471,6 +471,25 @@ public class SaleController {
         list_result.sort(Comparator.comparing(OrderItemSale::getCreateTime).reversed());
         return Result.success(list_result);
     }
+
+    /**
+     * 依据销售订单id集合(英文逗号分隔)查询销售订单列表
+     */
+    @GetMapping("/getOrdersByIds")
+    public Result getOrdersByIds(String orderSaleIds) {
+        if (StrUtil.isEmptyIfStr(orderSaleIds)) {
+            return Result.error("销售订单ID不可为空");
+        }
+        List<Long> list_ids = Arrays.stream(orderSaleIds.split(","))
+                .filter(id -> !StrUtil.isEmptyIfStr(id.trim()))
+                .map(id -> Long.valueOf(id.trim()))
+                .toList();
+        List<OrdersSale> list = ordersSaleService.lambdaQuery()
+                .eq(OrdersSale::getEnterpriseId, LansTools.getEnterPriseId())
+                .in(OrdersSale::getId, list_ids)
+                .list();
+        return Result.success(list);
+    }
 }
 
 

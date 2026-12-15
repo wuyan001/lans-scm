@@ -4,7 +4,7 @@ import { useDetail } from "@/utils/routerskip";
 import { message } from "@/utils/message";
 import { ref, h } from "vue";
 import { ElMessageBox } from "element-plus";
-import { http_get, http_post } from "@/api/system";
+import { http_get, http_get_array, http_post } from "@/api/system";
 import PureTable from "@pureadmin/table";
 import { getUrgentLevelStr, OrderExecuteState, UrgentLevel } from "@/utils/Common";
 
@@ -185,6 +185,25 @@ const setUrgentLevel = urgentLevel => {
     });
   });
 };
+
+//关联销售订单弹窗
+const saleDialogVisible = ref(false);
+const loading_sale = ref(false);
+const list_sale_orders = ref([]);
+const openSaleOrderDialog = (orderSaleIds: string) => {
+  saleDialogVisible.value = true;
+  loading_sale.value = true;
+  list_sale_orders.value = [];
+  http_get_array("/sale/getOrdersByIds", { orderSaleIds })
+    .then(res => {
+      if (res.code == 200) {
+        list_sale_orders.value = res.data || [];
+      }
+    })
+    .finally(() => {
+      loading_sale.value = false;
+    });
+};
 </script>
 <template>
   <div class="container2">
@@ -203,6 +222,14 @@ const setUrgentLevel = urgentLevel => {
               value-format="YYYY-MM-DD"
               start-placeholder="起始时间"
               end-placeholder="结束时间" />
+          </el-form-item>
+          <el-form-item label="执行进度：" prop="executeState">
+            <el-select v-model="formdata.executeState" style="width: 140px" size="small" :clearable="false">
+              <el-option label="全部" value="" />
+              <el-option label="未执行" :value="OrderExecuteState.NOT" />
+              <el-option label="执行中" :value="OrderExecuteState.executing" />
+              <el-option label="已完成" :value="OrderExecuteState.executed" />
+            </el-select>
           </el-form-item>
           <el-form-item>
             <el-button size="small" type="primary" @click="onSearch">查询</el-button>
@@ -265,6 +292,14 @@ const setUrgentLevel = urgentLevel => {
         @page-size-change="onSizeChange"
         @page-current-change="onCurrentChange">
         <template #operation="{ row }">
+          <el-button
+            v-if="row.orderSaleIds"
+            size="small"
+            type="primary"
+            link
+            @click="openSaleOrderDialog(row.orderSaleIds)">
+            销售
+          </el-button>
           <el-button size="small" type="primary" link @click="deleteOrder(row)">删除</el-button>
         </template>
         <!-- 子部件-->
@@ -278,6 +313,16 @@ const setUrgentLevel = urgentLevel => {
         </template>
       </pure-table>
     </div>
+
+    <el-dialog v-model="saleDialogVisible" title="销售订单" width="40%" draggable>
+      <el-table v-loading="loading_sale" :data="list_sale_orders" border max-height="480">
+        <el-table-column type="index" label="序号" width="60" align="center" />
+        <el-table-column property="customerName" label="客户名称" min-width="220" show-overflow-tooltip />
+        <el-table-column property="linkman" label="联系人" width="140" show-overflow-tooltip />
+        <el-table-column property="count" label="销售量" width="120" align="center" />
+        <el-table-column property="sum" label="订单金额" width="140" align="right" />
+      </el-table>
+    </el-dialog>
 
     <el-dialog v-model="dialogVisible" title="紧急程度" width="300">
       <div

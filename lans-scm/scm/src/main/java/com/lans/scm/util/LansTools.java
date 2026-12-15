@@ -1,11 +1,15 @@
 package com.lans.scm.util;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.util.NumberUtil;
+import cn.hutool.core.util.StrUtil;
 import com.lans.scm.bean.Role;
 import com.lans.scm.bean.User;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -77,5 +81,21 @@ public class LansTools {
     public static int getEnterPriseId() {
         User user = getUser();
         return user == null ? 0 : user.getEnterpriseId();
+    }
+
+    /**
+     * 解析逗号分隔的id字符串----忽略空串、"null"等历史脏值
+     * 例如:"12,34" 返回 [12,34]，"null" 返回空集合
+     */
+    public static List<Long> toLongIds(String ids) {
+        if (StrUtil.isBlank(ids)) {
+            return new ArrayList<>();
+        }
+        return Arrays.stream(ids.split(","))
+                .map(String::trim)
+                .filter(NumberUtil::isLong)
+                .map(Long::valueOf)
+                .distinct()
+                .collect(Collectors.toList());
     }
 }

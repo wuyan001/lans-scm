@@ -104,6 +104,11 @@ const columns: TableColumnList = [
     prop: "outInvTotalCount"
   },
   {
+    label: "退货数量",
+    width: 110,
+    prop: "returnCount"
+  },
+  {
     label: "金额",
     width: 100,
     prop: "itemSum"
@@ -174,6 +179,11 @@ const columns2: TableColumnList = [
     prop: "outInvTotalCount"
   },
   {
+    label: "退货数量",
+    width: 110,
+    prop: "returnCount"
+  },
+  {
     label: "金额",
     width: 100,
     prop: "itemSum"
@@ -220,7 +230,8 @@ const openSerialDialog = row => {
         <span class="text-red-500">{{ order.sum }}</span>
       </div>
       <div>结算客户：{{ order.settleCustomerName }}</div>
-      <div class="col-span-3">备注：{{ order.ps }}</div>
+      <div>退货数量：{{ order.returnCount ?? 0 }}</div>
+      <div class="col-span-2">备注：{{ order.ps }}</div>
     </div>
 
     <div class="h-[1px] bg-blue-400" />

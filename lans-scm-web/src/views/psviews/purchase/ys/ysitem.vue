@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from "vue";
 import { useHook } from "./hooks/yspurchaseitemhooks";
 import { message } from "@/utils/message";
 import { useRouter } from "vue-router";
@@ -9,14 +10,59 @@ import Preinput from "@/components/preinput.vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import Plus from "@iconify-icons/ep/plus";
 import { SaleTypes } from "@/utils/Common";
-import { http_post } from "@/api/system";
+import { http_get_array, http_post } from "@/api/system";
+import { useDetail } from "@/utils/routerskip";
 import dayjs from "dayjs";
+import PaymentHistoryDialog from "../payment/components/paymenthistorydialog.vue";
 
 defineOptions({
   name: "PurchaseYsItem"
 });
 const router = useRouter();
 const { list_data, loading, columns, order, onSearch } = useHook();
+const { toDetail } = useDetail();
+const ref_history = ref();
+//跳转创建付款单页面
+const gotoCreatePayment = () => {
+  if (!order.value.ysTime) {
+    return message(order.value.code + "未验收,不可付款", { type: "warning" });
+  }
+  if (order.value.payState === 2) {
+    return message(order.value.code + "已付款,不可重复付款", { type: "warning" });
+  }
+  toDetail(
+    { orderIds: order.value.id + "" },
+    "params",
+    "NewOrderPayment",
+    "/psviews/purchase/payment/createpayment/:orderIds",
+    "创建付款单"
+  );
+};
+//查看付款记录----只有一条付款记录时直达付款单信息,多次付款时弹窗展示每次付款
+const gotoPaymentRecord = async () => {
+  if (!order.value.payState) return;
+  try {
+    const { data } = await http_get_array("/orderPayment/getYsPaymentHistory", { orderYsId: order.value.id });
+    const list = data ?? [];
+    if (list.length === 0) {
+      return message("暂无付款记录", { type: "warning" });
+    }
+    if (list.length === 1) {
+      const item = list[0];
+      toDetail(
+        { orderYsIds: order.value.id + "", collId: item.collId + "" },
+        "query",
+        "OrderPaymentDetail",
+        "/psviews/purchase/payment/paymentdetail",
+        "付款单信息"
+      );
+      return;
+    }
+    ref_history.value?.open(order.value);
+  } catch (err: any) {
+    message(err?.msg || "获取付款记录失败", { type: "error" });
+  }
+};
 const submit = () => {
   //1.价格,数量判断
   let list_error = list_data.value.filter(item => item.ysPrice === "" || item.ysCount === "");
@@ -57,6 +103,11 @@ const submit = () => {
       <Preinput v-model="order.createTime" :edited="false" title="订单日期:" />
       <Preinput v-model="order.supplierName" :edited="false" title="供应商名称:" />
       <Preinput v-model="order.ysSum" :edited="false" title="验收金额:" />
+      <Preinput
+        :model-value="order.payState === 2 ? '已付款' : order.payState === 1 ? '部分付款' : '未付款'"
+        :edited="false"
+        :showIcon="false"
+        title="付款状态:" />
     </div>
 
     <PureTableBar :columns="columns" title="销售列表" @refresh="onSearch">
@@ -67,6 +118,17 @@ const submit = () => {
       </template>
       <template #buttons>
         <div class="flex align-middle">
+          <el-button v-if="order.payState !== 2" type="primary" size="small" plain @click="gotoCreatePayment"
+            >付款
+          </el-button>
+          <el-button
+            v-if="order.payState === 1 || order.payState === 2"
+            type="primary"
+            size="small"
+            plain
+            @click="gotoPaymentRecord"
+            >付款记录
+          </el-button>
           <!--          只能是直送,并且没有验收的才可以手动提交-->
           <el-button
             v-if="order.deliveryType == 1 && order.ysTime == null"
@@ -96,6 +158,7 @@ const submit = () => {
           }" />
       </template>
     </PureTableBar>
+    <PaymentHistoryDialog ref="ref_history" />
   </div>
 </template>
 

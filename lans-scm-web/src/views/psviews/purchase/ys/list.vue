@@ -6,13 +6,15 @@ import { h, ref } from "vue";
 import { useDetail } from "@/utils/routerskip";
 import { message } from "@/utils/message";
 import { ElMessageBox } from "element-plus";
-import { http_get } from "@/api/system";
+import { http_get, http_get_array } from "@/api/system";
+import PaymentHistoryDialog from "../payment/components/paymenthistorydialog.vue";
 
 defineOptions({
   name: "PurchaseYsList"
 });
 const { list_data, loading, columns, onSearch, pagination, openPurchaseDialog, form } = useHook();
 const list_select = ref([]);
+const ref_history = ref();
 const handleSelectionChange = val => {
   list_select.value = val;
 };
@@ -96,6 +98,74 @@ const gotoPage3 = () => {
   });
 };
 
+//跳转创建付款单页面----校验:已验收、未付款、同一供应商
+const gotoCreatePayment = () => {
+  if (list_select.value.length == 0) {
+    return message("请选择一条数据", { type: "warning" });
+  }
+  const list_no_ys = list_select.value.filter(item => !item.ysTime);
+  if (list_no_ys.length > 0) {
+    return message(list_no_ys[0].code + "未验收,不可付款", { type: "warning" });
+  }
+  const list_paid = list_select.value.filter(item => item.payState === 2);
+  if (list_paid.length > 0) {
+    return message(list_paid[0].code + "已付款,不可重复付款", { type: "warning" });
+  }
+  const set_supplierId = new Set(list_select.value.map(item => item.supplierId));
+  if (set_supplierId.size > 1) {
+    return message("请选择同一供应商的采购验收单", { type: "warning" });
+  }
+  const list_ids = list_select.value.map(item => item.id).join(",");
+  toDetail(
+    { orderIds: list_ids },
+    "params",
+    "NewOrderPayment",
+    "/psviews/purchase/payment/createpayment/:orderIds",
+    "创建付款单"
+  );
+};
+//单据行上的付款操作
+const gotoRowPayment = row => {
+  if (!row.ysTime) {
+    return message(row.code + "未验收,不可付款", { type: "warning" });
+  }
+  if (row.payState === 2) {
+    return message(row.code + "已付款,不可重复付款", { type: "warning" });
+  }
+  toDetail(
+    { orderIds: row.id + "" },
+    "params",
+    "NewOrderPayment",
+    "/psviews/purchase/payment/createpayment/:orderIds",
+    "创建付款单"
+  );
+};
+//查看对应的付款单信息----只有一条付款记录时直达付款单信息,多次付款时弹窗展示每次付款
+const gotoPaymentDetail = async row => {
+  if (!row.payState) return;
+  try {
+    const { data } = await http_get_array("/orderPayment/getYsPaymentHistory", { orderYsId: row.id });
+    const list = data ?? [];
+    if (list.length === 0) {
+      return message("暂无付款记录", { type: "warning" });
+    }
+    if (list.length === 1) {
+      const item = list[0];
+      toDetail(
+        { orderYsIds: row.id + "", collId: item.collId + "" },
+        "query",
+        "OrderPaymentDetail",
+        "/psviews/purchase/payment/paymentdetail",
+        "付款单信息"
+      );
+      return;
+    }
+    ref_history.value?.open(row);
+  } catch (err: any) {
+    message(err?.msg || "获取付款记录失败", { type: "error" });
+  }
+};
+
 const gotoPage4 = () => {
   if (list_select.value.length == 0) {
     return message("请选择一条数据", { type: "warning" });
@@ -166,6 +236,15 @@ const gotoPage4 = () => {
                 <el-option label="已入库" :value="5" />
               </el-select>
             </el-form-item>
+            <el-form-item prop="payState">
+              <span style="font-size: 13px">付款状态:</span>
+              <el-select v-model="form.payState" size="small" style="width: 120px">
+                <el-option label="全部" value="" />
+                <el-option label="未付款" :value="0" />
+                <el-option label="部分付款" :value="1" />
+                <el-option label="已付款" :value="2" />
+              </el-select>
+            </el-form-item>
 
             <el-form-item prop="date">
               <span style="font-size: 13px; width: 60px">单据日期:</span>
@@ -184,6 +263,7 @@ const gotoPage4 = () => {
               <el-button plain size="small" @click="resetForm(ref_from)"> 重置 </el-button>
               <el-button type="primary" plain size="small" @click="openPurchaseDialog"> 选单 </el-button>
               <el-button type="primary" plain size="small" @click="gotoPage3"> 下推采购入库单 </el-button>
+              <el-button type="primary" plain size="small" @click="gotoCreatePayment"> 付款 </el-button>
               <el-button type="primary" plain size="small" :disabled="true" @click="gotoPage4"> 下推对账单 </el-button>
             </el-form-item>
           </el-form>
@@ -213,10 +293,28 @@ const gotoPage4 = () => {
           @page-current-change="onCurrentChange">
           <template #operation="{ row }">
             <el-button type="primary" link size="small" @click="gotoPage(row)">查看 </el-button>
+            <el-button v-if="row.payState !== 2" type="primary" link size="small" @click="gotoRowPayment(row)"
+              >付款
+            </el-button>
+          </template>
+          <template #payState="{ row }">
+            <div>
+              <span v-if="row.payState === 2" class="text-red-500 cursor-pointer" @click="gotoPaymentDetail(row)"
+                >已付款</span
+              >
+              <span
+                v-else-if="row.payState === 1"
+                class="text-orange-500 cursor-pointer"
+                @click="gotoPaymentDetail(row)"
+                >部分付款</span
+              >
+              <span v-else>未付款</span>
+            </div>
           </template>
         </pure-table>
       </template>
     </PureTableBar>
+    <PaymentHistoryDialog ref="ref_history" />
   </div>
 </template>
 

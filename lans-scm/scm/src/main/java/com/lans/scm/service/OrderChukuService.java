@@ -17,6 +17,4 @@ public interface OrderChukuService extends IService<OrderChuku> {
    void saveMdTuiHuoChuKuOrder(OrdersReturn order);
    //日配的---自动建立出库单--并有流水
    void saveMdAutoChukuOrder(Order order);
-   //门店下单--->从仓库中进行出库
-   void savePsChuKuOrder(Order order);
 }

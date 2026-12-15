@@ -4,7 +4,6 @@ import dayjs from "dayjs";
 import type { PaginationProps } from "@pureadmin/table";
 import { addDialog } from "@/components/ReDialog";
 import RequestPurchaseOrderDialog from "./purchaserequestdialog.vue";
-import { message } from "@/utils/message";
 
 export function useHook() {
   const list_data = ref([]);
@@ -49,6 +48,14 @@ export function useHook() {
       width: 140,
       align: "center",
       prop: "purchaseState"
+    },
+    {
+      label: "付款状态",
+      prop: "payState",
+      showOverflowTooltip: true,
+      width: 110,
+      align: "center",
+      slot: "payState"
     },
     {
       label: "品种数",
@@ -127,7 +134,8 @@ export function useHook() {
   const ref_dialog = ref();
   const form = reactive({
     date: [start_date, end_date] as [string, string],
-    purchaseType: 1
+    purchaseType: 1,
+    payState: "" as any
   });
   onMounted(() => {
     onSearch();
@@ -154,7 +162,8 @@ export function useHook() {
       pageSize: pagination.pageSize,
       startDate: form.date[0],
       endDate: form.date[1],
-      purchaseType: form.purchaseType
+      purchaseType: form.purchaseType,
+      payState: form.payState
     });
     list_data.value = data.records;
     pagination.total = data.total;
@@ -169,7 +178,7 @@ export function useHook() {
       fullscreenIcon: true,
       closeOnClickModal: false,
       contentRenderer: () => h(RequestPurchaseOrderDialog, { ref: ref_dialog }),
-      beforeSure: done => {
+      beforeSure: () => {
         let list_select_items = ref_dialog.value.list_data;
         const list = [...list_select_items, list_data.value];
 

@@ -172,56 +172,7 @@ public class OrderChukuServiceImpl extends ServiceImpl<OrderschukuMapper, OrderC
         });
     }
 
-    /**
-     * 配送中心---依据门店下的单--从仓库中出库
-     * @param order
-     */
-    @Override
-    public void savePsChuKuOrder(Order order) {
-//        User user = userService.getById(order.getUid());
 
-        //1.获取配送中心机构
-        Dept dept_pszx = deptService.getPszxDept(order.getEnterpriseId());
-//        long  mdId = order.getMdId();
-        String code = "psautockfmd"+ DateUtils.get_hms();
-        //创建出库单
-        OrderChuku orderChuku =  new OrderChuku();
-        orderChuku.setOrderId(order.getId());
-        orderChuku.setCode(code);
-//        orderChuku.setUid(user.getId());
-        orderChuku.setDeptId(dept_pszx.getId()); //出库单是配送中心的
-//        orderChuku.setOutboundTime(DateUtils.get_hms());//出库时间
-//        orderChuku.setUname(user.getNickname());
-        orderChuku.setCount(order.getCount()+"");
-        orderChuku.setPs("门店下单配送中心生成出库");
-        orderChuku.setType(InventoryFlowType.SALECHUKU);
-        orderChuku.setPlainTime(order.getPlainTime());
-        save(orderChuku);
-
-        //p配送中心是多个仓库---这里无法确定具体哪个仓库
-        order.getList_items().forEach(item -> {
-            //创建出库详单
-            OrderItemChuku itemChuku =  new OrderItemChuku();
-            itemChuku.setOrderId(orderChuku.getId());
-            itemChuku.setOrderItemId(item.getId());
-
-            itemChuku.setGoodsId(item.getGoodsId());
-            itemChuku.setGoodsName(item.getGoodsName());
-            itemChuku.setGoodsSpec(item.getGoodsSpec());
-            itemChuku.setGoodsUnit(item.getUnitWeight());
-            itemChuku.setGoodsPrice(item.getGoodsPrice());
-            itemChuku.setPlainCount(item.getOrderCount());
-            itemChuku.setCount(item.getOrderCount());
-
-//            itemChuku.setInventoryName(inventory.getInventoryName());
-//            itemChuku.setInventoryId(inventory.getId());
-
-            orderItemChukuService.save(itemChuku);
-            //仓库---因为多仓库，还无法出库---与流水
-//            //修改库存与流水
-//            inventoryItemsService.updateCountByMdYsAutoChuKu(mdId, itemChuku);
-        });
-    }
 }
 
 

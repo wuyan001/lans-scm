@@ -408,6 +408,15 @@ const addBorderToRow = row => {
                 <el-option label="验收单" :value="6" />
               </el-select>
             </el-form-item>
+            <el-form-item prop="payState">
+              <span style="font-size: 13px">付款状态:</span>
+              <el-select v-model="form.payState" size="small" style="width: 120px">
+                <el-option label="全部" value="" />
+                <el-option label="未付款" :value="0" />
+                <el-option label="部分付款" :value="1" />
+                <el-option label="已付款" :value="2" />
+              </el-select>
+            </el-form-item>
 
             <el-form-item prop="date">
               <span style="font-size: 13px; width: 60px">单据日期:</span>
@@ -465,6 +474,13 @@ const addBorderToRow = row => {
           @selection-change="handleSelectionChange"
           @page-size-change="onSizeChange"
           @page-current-change="onCurrentChange">
+          <template #payState="{ row }">
+            <div>
+              <span v-if="row.payState === 2" class="text-red-500">已付款</span>
+              <span v-else-if="row.payState === 1" class="text-orange-500">部分付款</span>
+              <span v-else>未付款</span>
+            </div>
+          </template>
           <template #operation="{ row }">
             <el-button type="primary" link size="small" @click="gotoPage(row)">查看 </el-button>
           </template>
