@@ -7,6 +7,8 @@ AGENTS.md
 
 # 子仓库 .git 备份目录（本地保留历史，不提交）
 /.git-backup/
+#ai运行时文件
+/.tmp-runtime/
 
 # ===== 依赖与构建产物 =====
 node_modules/
