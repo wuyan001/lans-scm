@@ -213,7 +213,6 @@ const openSerialDialog = row => {
         <pure-table
           ref="tableRef"
           :border="true"
-          style="height: 30vh"
           :data="list_data"
           :columns="dynamicColumns"
           showOverflowTooltip
@@ -245,7 +244,6 @@ const openSerialDialog = row => {
           <pure-table
             ref="tableRef"
             :border="true"
-            style="height: 40vh"
             :data="list_data2"
             :columns="dynamicColumns"
             showOverflowTooltip

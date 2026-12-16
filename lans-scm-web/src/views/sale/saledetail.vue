@@ -130,7 +130,8 @@ const columns2: TableColumnList = [
   {
     label: "货品名称",
     prop: "goodsName",
-    width: 240
+    width: 240,
+    align: "left"
   },
 
   {
@@ -247,7 +248,6 @@ const openSerialDialog = row => {
         <pure-table
           ref="tableRef"
           :border="true"
-          style="height: 26vh"
           :columns="dynamicColumns"
           showOverflowTooltip
           align-whole="center"
@@ -279,7 +279,6 @@ const openSerialDialog = row => {
           <pure-table
             ref="tableRef"
             :border="true"
-            style="height: 40vh"
             :columns="dynamicColumns"
             showOverflowTooltip
             align-whole="center"

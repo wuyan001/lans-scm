@@ -29,11 +29,21 @@ public class OrdersSaleOutinv {
     @TableField(value = "code")
     private String code;
 
-    @TableField(value = "orderSaleIds")
-    private String orderSaleIds;
+//    @TableField(value = "orderSaleIds")
+//    private String orderSaleIds;
+//
+//    @TableField(value = "orderSaleCodes")
+//    private String orderSaleCodes;
 
-    @TableField(value = "orderSaleCodes")
-    private String orderSaleCodes;
+
+    @TableField(value = "orderSaleId")
+    private Long orderSaleId;
+
+    @TableField(value = "orderSaleCode")
+    private String orderSaleCode;
+
+
+
 
     @TableField(value = "customerId")
     private Integer customerId;

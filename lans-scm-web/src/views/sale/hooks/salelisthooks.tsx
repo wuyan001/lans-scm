@@ -137,8 +137,8 @@ export function useHook() {
   });
 
   const loading = ref(false);
-  const start_date = dayjs().add(-1, "month").format("YYYY-MM-DD");
-  const end_date = dayjs().format("YYYY-MM-DD");
+  const start_date = dayjs().startOf("month").format("YYYY-MM-DD");
+  const end_date = dayjs().endOf("month").format("YYYY-MM-DD");
   const form = reactive({
     date: [start_date, end_date] as [string, string],
     custName: "",
