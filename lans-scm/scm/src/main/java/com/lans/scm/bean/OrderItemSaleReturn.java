@@ -40,6 +40,12 @@ public class OrderItemSaleReturn implements Serializable {
     @TableField(value = "saleItemId")
     private Long saleItemId;
 
+    /**
+     * 原销售出库单详单id(从销售出库单退货时记录)
+     */
+    @TableField(value = "saleOutItemId")
+    private Long saleOutItemId;
+
     @TableField(value = "goodsId")
     private Integer goodsId;
 

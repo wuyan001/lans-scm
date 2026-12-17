@@ -387,7 +387,7 @@ const deleteOrder = row => {
               </el-button>
               <el-button type="primary" plain size="small" @click="gotoPage4()"> MRP运算 </el-button>
               <el-button type="primary" plain size="small" @click="gotoPage6()"> 生成出库单 </el-button>
-              <el-button type="primary" plain size="small" @click="gotoReturn()"> 退货 </el-button>
+              <!--              <el-button type="primary" plain size="small" @click="gotoReturn()"> 退货 </el-button>-->
               <el-button type="primary" style="margin-left: 32px" plain size="small" @click="exportOrders()">
                 导出
               </el-button>

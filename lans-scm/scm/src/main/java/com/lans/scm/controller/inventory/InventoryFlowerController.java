@@ -57,6 +57,10 @@ public class InventoryFlowerController {
     private LendOrderService lendOrderService;
     @Autowired
     private LendOrderItemService lendOrderItemService;
+    @Autowired
+    private OrdersExchangeService ordersExchangeService;
+    @Autowired
+    private OrderItemExchangeService orderItemExchangeService;
 
 
     @GetMapping("/listGoodsFlower_pszx")
@@ -287,6 +291,17 @@ public class InventoryFlowerController {
                     List<TaskSerialProduct> list_task_serial_product = taskSerialProductService.lambdaQuery()
                             .inSql(TaskSerialProduct::getId, serial_code_ids).list();
                     detail.setList_taskSerialProduct(list_task_serial_product);
+                }
+            }
+        }else if (type == InventoryFlowType.EXCHANGEIN || type == InventoryFlowType.EXCHANGEOUT) { //换货退回入库/换货出库
+            //itemId对应换货详单的id---换货详单->换货单
+            OrderItemExchange exchangeItem = orderItemExchangeService.getById(flow.getItemId());
+            if (exchangeItem != null) {
+                OrdersExchange exchangeOrder = ordersExchangeService.getById(exchangeItem.getOrderId());
+                detail.setExchangeOrder(exchangeOrder);
+                detail.setExchangeItem(exchangeItem);
+                if (exchangeOrder != null) {
+                    detail.setSaleOrder(ordersSaleService.getById(exchangeOrder.getOrderSaleId()));
                 }
             }
         }else if (type == InventoryFlowType.LENDCHUKU || type == InventoryFlowType.LENDRUKU) { //借出出库/借出归还入库

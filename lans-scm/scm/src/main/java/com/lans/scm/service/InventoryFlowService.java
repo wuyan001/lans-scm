@@ -29,6 +29,10 @@ public interface InventoryFlowService extends IService<InventoryFlow> {
       public boolean saveByLendOutItem(LendOrder order, LendOrderItem item, InventoryItems inventoryItem);
       //增加借出归还入库记录---itemId对应借出详单的id
       public boolean saveByLendReturnItem(LendOrder order, LendOrderItem item, InventoryItems inventoryItem);
+      //增加换货退回入库记录---itemId对应换货详单的id
+      public boolean saveByExchangeInItem(OrdersExchange order, OrderItemExchange item, InventoryItems inventoryItem);
+      //增加换货出库记录---itemId对应换货详单的id
+      public boolean saveByExchangeOutItem(OrdersExchange order, OrderItemExchange item, InventoryItems inventoryItem);
 
 
 

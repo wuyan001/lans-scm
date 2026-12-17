@@ -344,7 +344,27 @@ public class SaleController {
         List<OrderItemSale> list_sn_out = list.stream().filter(item -> item.isSn() && item.getOutInvTotalCount().compareTo(BigDecimal.ZERO) > 0).toList();
         for (OrderItemSale itemSale : list_sn_out) {
             List<OrderItemSaleOut> list_out = orderItemSaleinvoutService.lambdaQuery().eq(OrderItemSaleOut::getSaleItemId, itemSale.getId()).list();
-            List<String> list_serical_codes = list_out.stream().filter(item -> item.getSerialCodes() != null).flatMap(item -> Arrays.stream(item.getSerialCodes().split(","))).toList();
+            List<String> list_serical_codes = new ArrayList<>();
+            for (OrderItemSaleOut itemOut : list_out) {
+                if (StrUtil.isEmptyIfStr(itemOut.getSerialCodes())) {
+                    continue;
+                }
+                //剔除已退货的序列号---原serialCodes保持不变
+                Set<String> returned_codes = new HashSet<>();
+                if (StrUtil.isNotEmpty(itemOut.getReturnSerialCodes())) {
+                    for (String code : itemOut.getReturnSerialCodes().split(",")) {
+                        if (StrUtil.isNotEmpty(code.trim())) {
+                            returned_codes.add(code.trim());
+                        }
+                    }
+                }
+                for (String code : itemOut.getSerialCodes().split(",")) {
+                    String serialCode = code.trim();
+                    if (StrUtil.isNotEmpty(serialCode) && !returned_codes.contains(serialCode)) {
+                        list_serical_codes.add(serialCode);
+                    }
+                }
+            }
             itemSale.setList_serial_product_codes(list_serical_codes);
         }
 

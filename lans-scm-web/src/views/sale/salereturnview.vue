@@ -19,15 +19,33 @@ initToDetail("params");
 const returnId = getParameter.returnId;
 
 const multiTagsStore = useMultiTagsStoreHook();
-//关闭当前标签页---直接回到销售订单列表
+//关闭当前标签页---回到上一个标签
 const closepage = () => {
   //toDetail 写入标签的是路由模板path,故同时尝试真实path与模板path
   const template_path = [...(route.matched || [])].reverse().find(item => item.path.includes(":"))?.path;
+  const list_tags: any[] = multiTagsStore.multiTags ?? [];
+  //1.定位当前标签的下标----用于取上一个标签(未找到时退化为取剩余最后一个)
+  const current_index = list_tags.findIndex(
+    item => item?.path && (item.path === route.path || (template_path && item.path === template_path))
+  );
+  //2.删除当前标签(真实path与模板path都尝试删除)
   multiTagsStore.handleTags("splice", route.path);
   if (template_path && template_path != route.path) {
     multiTagsStore.handleTags("splice", template_path);
   }
-  router.push("/sale/list");
+  //3.取上一个标签----优先原位置的前一个,否则取剩余标签的最后一个
+  const new_tags: any[] = multiTagsStore.multiTags ?? [];
+  if (new_tags.length == 0) return;
+  const prev_tag =
+    current_index > 0 ? new_tags[Math.min(current_index - 1, new_tags.length - 1)] : new_tags[new_tags.length - 1];
+  if (!prev_tag) return;
+  if (prev_tag.query && prev_tag.name) {
+    router.push({ name: prev_tag.name, query: prev_tag.query });
+  } else if (prev_tag.params && prev_tag.name) {
+    router.push({ name: prev_tag.name, params: prev_tag.params });
+  } else {
+    router.push({ path: prev_tag.path });
+  }
 };
 
 const loading = ref(false);

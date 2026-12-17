@@ -13,7 +13,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/saleOut")
@@ -55,6 +58,14 @@ public class SaleOutController {
                 if (!StrUtil.isEmptyIfStr(itemSaleOut.getSerialCodeIds())){
                     List<TaskSerialProduct> list_serial_coces = taskSerialProductService.lambdaQuery()
                             .inSql(TaskSerialProduct::getId, itemSaleOut.getSerialCodeIds()).list();
+                    //剔除已退货的序列号---原serialCodeIds保持不变
+                    if (!StrUtil.isEmptyIfStr(itemSaleOut.getReturnSerialCodeIds())) {
+                        Set<String> returned_ids = Arrays.stream(itemSaleOut.getReturnSerialCodeIds().split(","))
+                                .map(String::trim).filter(StrUtil::isNotEmpty).collect(Collectors.toSet());
+                        list_serial_coces = list_serial_coces.stream()
+                                .filter(item -> !returned_ids.contains(String.valueOf(item.getId())))
+                                .collect(Collectors.toList());
+                    }
                     itemSaleOut.setList_serial_products(list_serial_coces);
                 }
                 //增加客户名称

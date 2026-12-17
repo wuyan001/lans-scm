@@ -112,7 +112,9 @@ export const InventoryFlowType = {
   SCRk: 9,
   SALETUIHUO: 10,
   LENDCHUKU: 11,
-  LENDRUKU: 12
+  LENDRUKU: 12,
+  EXCHANGEIN: 13,
+  EXCHANGEOUT: 14
 };
 export const getInventoryFlowType = (type: number) => {
   if (type == InventoryFlowType.YSRK) {
@@ -139,6 +141,10 @@ export const getInventoryFlowType = (type: number) => {
     return "借出出库";
   } else if (type == InventoryFlowType.LENDRUKU) {
     return "借出归还入库";
+  } else if (type == InventoryFlowType.EXCHANGEIN) {
+    return "换货退回入库";
+  } else if (type == InventoryFlowType.EXCHANGEOUT) {
+    return "换货出库";
   } else {
     return "未知";
   }

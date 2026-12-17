@@ -31,9 +31,26 @@ const onSearch = () => {
       list_data.value = list_items_all.filter(item => item.saleType != SaleTypes.ATTACH);
       //获取配件
       list_data2.value = list_items_all.filter(item => item.saleType == SaleTypes.ATTACH);
+      loadReturnSerials();
     }
     loading.value = false;
   });
+};
+//合并各明细累计已退货的序列号
+const loadReturnSerials = () => {
+  http_get("/saleReturn/listReturnSerialsBySaleOrderId", { orderSaleId: ordersaleId })
+    .then(res => {
+      if (res.code != 200) return;
+      const map_return = res.data || {};
+      [list_data.value as any[], list_data2.value as any[]].forEach(list => {
+        list.forEach(row => {
+          row.list_return_serial_codes = map_return[row.id] || [];
+        });
+      });
+    })
+    .catch(() => {
+      //退货序列号查询失败不影响订单详情展示
+    });
 };
 const columns: TableColumnList = [
   {
@@ -107,6 +124,11 @@ const columns: TableColumnList = [
     label: "退货数量",
     width: 110,
     prop: "returnCount"
+  },
+  {
+    label: "退货序列号",
+    slot: "returnserial",
+    width: 110
   },
   {
     label: "金额",
@@ -185,6 +207,11 @@ const columns2: TableColumnList = [
     prop: "returnCount"
   },
   {
+    label: "是否已退货",
+    width: 110,
+    formatter: row => (Number(row.returnCount) > 0 ? "已退回" : "-")
+  },
+  {
     label: "金额",
     width: 100,
     prop: "itemSum"
@@ -196,19 +223,34 @@ const columns2: TableColumnList = [
   // }
 ];
 const dialogTableVisible = ref(false);
+const dialog_show_return_status = ref(false);
+const curr_serial_row = ref<any>({});
 const list_serail_codes = ref([]);
 const dialogTitle = ref();
+//查看未退货的序列号(后端已按退货序列号剔除)
 const openSerialDialog = row => {
   if (row.list_serial_product_codes && row.list_serial_product_codes.length > 0) {
     dialogTitle.value = row.goodsName;
+    curr_serial_row.value = row;
+    dialog_show_return_status.value = true;
     dialogTableVisible.value = true;
-    let virtual_list = row.list_serial_product_codes.map(item => ({ serialCode: item }));
-    list_serail_codes.value = virtual_list;
+    list_serail_codes.value = row.list_serial_product_codes.map(item => ({
+      serialCode: item
+    }));
   } else {
     message("无序列号信息", { type: "warning" });
   }
-
-  // dialogTableVisible.value = false;
+};
+//查看已退货的序列号
+const openReturnSerialDialog = row => {
+  const list_returned: string[] = row.list_return_serial_codes || [];
+  if (list_returned.length == 0) {
+    return message("无退货序列号", { type: "warning" });
+  }
+  dialogTitle.value = row.goodsName + "(退货序列号)";
+  dialog_show_return_status.value = false;
+  dialogTableVisible.value = true;
+  list_serail_codes.value = list_returned.map(item => ({ serialCode: item }));
 };
 </script>
 
@@ -244,7 +286,7 @@ const openSerialDialog = row => {
         </div>
       </template>
 
-      <template v-slot="{ size, dynamicColumns }">
+      <template v-slot="{ dynamicColumns }">
         <pure-table
           ref="tableRef"
           :border="true"
@@ -265,6 +307,18 @@ const openSerialDialog = row => {
             >
             <span v-else>-</span>
           </template>
+          <template #returnserial="{ row }">
+            <el-button
+              v-if="row.list_return_serial_codes && row.list_return_serial_codes.length > 0"
+              type="primary"
+              size="small"
+              plain
+              link
+              @click="openReturnSerialDialog(row)"
+              >查看</el-button
+            >
+            <span v-else>-</span>
+          </template>
         </pure-table>
       </template>
     </PureTableBar>
@@ -275,7 +329,7 @@ const openSerialDialog = row => {
             <span class="text-blue-500 border-b-blue-500 border-b-2 pb-[4px]">配件列表</span>
           </div>
         </template>
-        <template v-slot="{ size, dynamicColumns }">
+        <template v-slot="{ dynamicColumns }">
           <pure-table
             ref="tableRef"
             :border="true"
@@ -293,7 +347,19 @@ const openSerialDialog = row => {
         </template>
       </PureTableBar>
     </div>
-    <el-dialog v-model="dialogTableVisible" :title="dialogTitle" width="360">
+    <el-dialog v-model="dialogTableVisible" :title="dialogTitle" width="420">
+      <div
+        v-if="dialog_show_return_status"
+        class="mb-3 flex items-center gap-8 rounded bg-[var(--el-color-primary-light-9)] px-4 py-2 text-[14px] font-bold">
+        <span>
+          总出库量：
+          <span class="text-[16px] text-[var(--el-color-primary)]">{{ curr_serial_row.outInvTotalCount ?? 0 }}</span>
+        </span>
+        <span>
+          退货数量：
+          <span class="text-[16px] text-red-500">{{ curr_serial_row.returnCount ?? 0 }}</span>
+        </span>
+      </div>
       <el-table :data="list_serail_codes" border style="margin-bottom: 20px">
         <el-table-column type="index" label="序号" width="90" align="center" />
         <el-table-column property="serialCode" label="序列号" align="center" />

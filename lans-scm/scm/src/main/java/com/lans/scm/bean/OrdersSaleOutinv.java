@@ -115,6 +115,12 @@ public class OrdersSaleOutinv {
     @TableField(value = "countTotal")
     private Long countTotal;
 
+    /**
+     * 退货数量(累计,产成品口径)
+     */
+    @TableField(value = "returnCount")
+    private BigDecimal returnCount = BigDecimal.ZERO;
+
 
     /**
      * 出库人名称

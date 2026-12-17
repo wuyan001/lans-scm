@@ -63,6 +63,16 @@ public class FlowDetail {
     private LendOrderItem lendItem;
 
     /**
+     * 换货退回入库/换货出库对应的换货单
+     */
+    private OrdersExchange exchangeOrder;
+
+    /**
+     * 换货退回入库/换货出库对应的换货详单（含原/新货品与序列号）
+     */
+    private OrderItemExchange exchangeItem;
+
+    /**
      * 序列产品
      */
     private List<TaskSerialProduct> list_taskSerialProduct;
