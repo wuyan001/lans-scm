@@ -2,7 +2,7 @@ import { onMounted, ref, reactive, onBeforeMount, onBeforeUnmount } from "vue";
 import { http_get_array_page } from "@/api/system";
 import dayjs from "dayjs";
 import type { PaginationProps } from "@pureadmin/table";
-import { OrderExecuteState } from "@/utils/Common";
+import { getOrderSourceMeta, OrderExecuteState } from "@/utils/Common";
 
 export function useHook() {
   const list_data = ref([]);
@@ -108,6 +108,20 @@ export function useHook() {
       showOverflowTooltip: true
     },
     {
+      label: "订单来源",
+      prop: "orderSource",
+      width: 110,
+      align: "center",
+      cellRenderer: ({ row }) => {
+        const meta = getOrderSourceMeta(row.orderSource);
+        return (
+          <el-tag size="small" effect="plain" type={meta.tagType}>
+            {meta.label}
+          </el-tag>
+        );
+      }
+    },
+    {
       label: "MRP编号",
       slot: "saleMrpCode",
       width: 160,
@@ -146,7 +160,8 @@ export function useHook() {
     custTypeName: "",
     linkman: "",
     custAreId: null as number | null,
-    custAttr: null as number | null
+    custAttr: null as number | null,
+    orderSource: ""
   });
   onBeforeMount(() => {
     let dateRange =
@@ -179,7 +194,8 @@ export function useHook() {
       linkman: form.linkman,
       custTypeName: form.custTypeName,
       custAreId: form.custAreId,
-      custAttr: form.custAttr
+      custAttr: form.custAttr,
+      orderSource: form.orderSource
     });
     list_data.value = data.records;
     pagination.total = data.total;
