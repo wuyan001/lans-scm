@@ -1,0 +1,9 @@
+{
+  "code": "200",
+  "message": "success",
+  "data": {
+    "hycBillId": "HYC-OUT-90001",
+    "hycBillNo": "XSD-20261218-0001",
+    "duplicate": false
+  }
+}

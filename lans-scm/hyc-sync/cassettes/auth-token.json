@@ -1,0 +1,8 @@
+{
+  "code": "200",
+  "message": "success",
+  "data": {
+    "openToken": "hyc-tok-recorded-20261218-v2",
+    "expiresIn": 7200
+  }
+}

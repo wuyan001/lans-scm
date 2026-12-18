@@ -1,0 +1,42 @@
+{
+  "code": "200",
+  "message": "success",
+  "data": {
+    "pageIndex": 1,
+    "pageSize": 50,
+    "totalCount": 3,
+    "hasMore": false,
+    "list": [
+      {
+        "supplierCode": "HYC-S001",
+        "supplierName": "华东冷链集采有限公司",
+        "supplierClass": "总部供应商",
+        "linkman": "王建国",
+        "mobile": "13800001001",
+        "address": "上海市浦东新区冷链物流园A区",
+        "status": "ENABLED",
+        "updatedAt": "2026-12-18 09:20:00"
+      },
+      {
+        "supplierCode": "HYC-S002",
+        "supplierName": "城南农副直供合作社",
+        "supplierClass": "门店供应商",
+        "linkman": "李翠花",
+        "mobile": "13800001002",
+        "address": "苏州市吴中区农贸市场8号",
+        "status": "ENABLED",
+        "updatedAt": "2026-12-18 09:22:00"
+      },
+      {
+        "supplierCode": "HYC-S003",
+        "supplierName": "已停用旧包材厂",
+        "supplierClass": "门店供应商",
+        "linkman": "赵明",
+        "mobile": "13800001003",
+        "address": "无锡市滨湖区工业园3栋",
+        "status": "DISABLED",
+        "updatedAt": "2026-12-18 09:25:00"
+      }
+    ]
+  }
+}

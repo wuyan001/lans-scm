@@ -1,0 +1,30 @@
+{
+  "code": "200",
+  "message": "success",
+  "data": {
+    "pageIndex": 1,
+    "pageSize": 50,
+    "totalCount": 2,
+    "hasMore": false,
+    "list": [
+      {
+        "warehouseCode": "HYC-WH01",
+        "warehouseName": "中央加工成品仓",
+        "warehouseClass": "加工中心(门店仓库)",
+        "linkman": "周仓管",
+        "mobile": "13900002001",
+        "status": "ENABLED",
+        "updatedAt": "2026-12-18 09:30:00"
+      },
+      {
+        "warehouseCode": "HYC-WH02",
+        "warehouseName": "总部配送中心总仓",
+        "warehouseClass": "配送中心仓库",
+        "linkman": "吴调度",
+        "mobile": "13900002002",
+        "status": "ENABLED",
+        "updatedAt": "2026-12-18 09:32:00"
+      }
+    ]
+  }
+}

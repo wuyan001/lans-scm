@@ -1,0 +1,34 @@
+{
+  "code": "200",
+  "message": "success",
+  "data": {
+    "pageIndex": 1,
+    "pageSize": 50,
+    "totalCount": 2,
+    "hasMore": false,
+    "list": [
+      {
+        "customerCode": "HYC-C001",
+        "customerName": "蓝海连锁餐饮徐汇店",
+        "customerClass": "连锁门店",
+        "linkman": "陈店长",
+        "mobile": "13700003001",
+        "address": "上海市徐汇区漕溪北路88号",
+        "remark": "每日早配",
+        "status": "ENABLED",
+        "updatedAt": "2026-12-18 09:40:00"
+      },
+      {
+        "customerCode": "HYC-C002",
+        "customerName": "星辰团餐供应链客户",
+        "customerClass": "团餐大客户",
+        "linkman": "林采购",
+        "mobile": "13700003002",
+        "address": "杭州市余杭区文一西路168号",
+        "remark": "月结客户",
+        "status": "ENABLED",
+        "updatedAt": "2026-12-18 09:42:00"
+      }
+    ]
+  }
+}
