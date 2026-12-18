@@ -1,0 +1,62 @@
+[
+  {
+    "barCode" : "6901234560001",
+    "categoryName" : "成品菜",
+    "code" : "HYC-G001",
+    "materialTypes" : "1,3",
+    "name" : "招牌卤牛肉礼盒",
+    "saleType" : 1,
+    "spec" : "500g/盒",
+    "status" : 1,
+    "taxRate" : "13",
+    "unitName" : "盒"
+  },
+  {
+    "barCode" : "6901234560002",
+    "categoryName" : "生鲜原料",
+    "code" : "HYC-G002",
+    "materialTypes" : "4",
+    "name" : "冷鲜牛腱子",
+    "saleType" : 1,
+    "spec" : "1kg/袋",
+    "status" : 1,
+    "taxRate" : "9",
+    "unitName" : "kg"
+  },
+  {
+    "barCode" : "6901234560003",
+    "categoryName" : "包材耗材",
+    "code" : "HYC-G003",
+    "materialTypes" : "4,5",
+    "name" : "一次性真空包装袋",
+    "saleType" : 1,
+    "spec" : "20x30cm",
+    "status" : 1,
+    "taxRate" : "13",
+    "unitName" : "个"
+  },
+  {
+    "barCode" : "6901234560004",
+    "categoryName" : "调味品",
+    "code" : "HYC-G004",
+    "materialTypes" : "3",
+    "name" : "停产旧款酱料包",
+    "saleType" : 1,
+    "spec" : "100g/袋",
+    "status" : 0,
+    "taxRate" : "13",
+    "unitName" : "袋"
+  },
+  {
+    "barCode" : "6901234560005",
+    "categoryName" : "半成品",
+    "code" : "HYC-G005",
+    "materialTypes" : "3,4",
+    "name" : "秘制麻辣底料",
+    "saleType" : 1,
+    "spec" : "2kg/桶",
+    "status" : 1,
+    "taxRate" : "13",
+    "unitName" : "桶"
+  }
+]

@@ -67,6 +67,12 @@ public class Inventory implements Serializable {
     @TableField(value="enterpriseId")
     private int enterpriseId;
 
+    @TableField("code")
+    private String code;
+
+    @TableField("status")
+    private Integer status = 1;
+
     /**
      * 所属门店
      */

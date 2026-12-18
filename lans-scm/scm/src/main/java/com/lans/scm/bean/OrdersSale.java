@@ -7,6 +7,7 @@ import java.util.Date;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.lans.scm.common.OrderExecuteState;
 import lombok.Data;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -211,6 +212,18 @@ public class OrdersSale {
      */
     @TableField(value = "returnCount")
     private BigDecimal returnCount = BigDecimal.ZERO;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @TableField("orderSource")
+    private String orderSource = "INTERNAL";
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @TableField("hycOrderId")
+    private String hycOrderId;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @TableField("hycOrderCode")
+    private String hycOrderCode;
 
 
     /**

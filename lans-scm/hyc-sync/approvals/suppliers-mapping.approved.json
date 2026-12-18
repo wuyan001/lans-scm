@@ -1,0 +1,32 @@
+[
+  {
+    "address" : "上海市浦东新区冷链物流园A区",
+    "code" : "HYC-S001",
+    "linkman" : "王建国",
+    "mobile" : "13800001001",
+    "status" : 1,
+    "supplierClassName" : "总部供应商",
+    "supplierName" : "华东冷链集采有限公司",
+    "supplierType" : 3
+  },
+  {
+    "address" : "苏州市吴中区农贸市场8号",
+    "code" : "HYC-S002",
+    "linkman" : "李翠花",
+    "mobile" : "13800001002",
+    "status" : 1,
+    "supplierClassName" : "门店供应商",
+    "supplierName" : "城南农副直供合作社",
+    "supplierType" : 1
+  },
+  {
+    "address" : "无锡市滨湖区工业园3栋",
+    "code" : "HYC-S003",
+    "linkman" : "赵明",
+    "mobile" : "13800001003",
+    "status" : 0,
+    "supplierClassName" : "门店供应商",
+    "supplierName" : "已停用旧包材厂",
+    "supplierType" : 1
+  }
+]

@@ -104,6 +104,9 @@ public class Customer {
     @TableField(value = "parentId")
     private Integer parentId;
 
+    @TableField("status")
+    private Integer status = 1;
+
 
 
     @TableField(exist = false)
