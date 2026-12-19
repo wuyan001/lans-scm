@@ -13,10 +13,22 @@ ALTER TABLE orders_sale
 ALTER TABLE inventory
   ADD COLUMN code VARCHAR(64) NULL COMMENT 'Warehouse business or HYC external code',
   ADD COLUMN status TINYINT NOT NULL DEFAULT 1 COMMENT 'Status: 1 enabled, 0 disabled',
-  ADD UNIQUE KEY uk_inventory_ent_code (enterpriseId, code);
+  ADD COLUMN hycCode VARCHAR(64) NULL COMMENT 'HYC external business code',
+  ADD UNIQUE KEY uk_inventory_ent_code (enterpriseId, code),
+  ADD UNIQUE KEY uk_inventory_ent_hyc_code (enterpriseId, hycCode);
 
 ALTER TABLE customer
-  ADD COLUMN status TINYINT NOT NULL DEFAULT 1 COMMENT 'Status: 1 enabled, 0 disabled';
+  ADD COLUMN status TINYINT NOT NULL DEFAULT 1 COMMENT 'Status: 1 enabled, 0 disabled',
+  ADD COLUMN hycCode VARCHAR(64) NULL COMMENT 'HYC external business code',
+  ADD UNIQUE KEY uk_customer_ent_hyc_code (enterpriseId, hycCode);
+
+ALTER TABLE goods
+  ADD COLUMN hycCode VARCHAR(64) NULL COMMENT 'HYC external business code',
+  ADD UNIQUE KEY uk_goods_ent_hyc_code (enterpriseId, hycCode);
+
+ALTER TABLE supplier
+  ADD COLUMN hycCode VARCHAR(64) NULL COMMENT 'HYC external business code',
+  ADD UNIQUE KEY uk_supplier_ent_hyc_code (enterpriseId, hycCode);
 
 -- Auxiliary configuration table (one row per enterprise tenant)
 CREATE TABLE IF NOT EXISTS hyc_sync_config (

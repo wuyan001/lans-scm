@@ -9,6 +9,7 @@ import com.lans.scm.hycsync.exception.HycSyncException;
 import com.lans.scm.hycsync.mapping.HycDomainMapper;
 import com.lans.scm.hycsync.mapping.HycMappingTable;
 import com.lans.scm.hycsync.mapping.MappedModels.*;
+import com.lans.scm.hycsync.mapper.HycExternalLinkMapper;
 import com.lans.scm.hycsync.model.*;
 import com.lans.scm.hycsync.port.HycClient;
 import com.lans.scm.service.*;
@@ -42,6 +43,7 @@ public class HycMasterDataSyncService {
     private final CustomerTypeService customerTypeService;
     private final SettleCustomerService settleCustomerService;
     private final TransactionTemplate transactionTemplate;
+    private final HycExternalLinkMapper externalLinkMapper;
 
     public HycMasterDataSyncService(
             HycClientRouter clientRouter,
@@ -58,7 +60,8 @@ public class HycMasterDataSyncService {
             CustomerService customerService,
             CustomerTypeService customerTypeService,
             SettleCustomerService settleCustomerService,
-            TransactionTemplate transactionTemplate
+            TransactionTemplate transactionTemplate,
+            HycExternalLinkMapper externalLinkMapper
     ) {
         this.clientRouter = clientRouter;
         this.auditService = auditService;
@@ -75,6 +78,7 @@ public class HycMasterDataSyncService {
         this.customerTypeService = customerTypeService;
         this.settleCustomerService = settleCustomerService;
         this.transactionTemplate = transactionTemplate;
+        this.externalLinkMapper = externalLinkMapper;
     }
 
     public HycSyncSummary syncGoods(int enterpriseId, HycConnectionSpec spec, HycMappingTable table, String modifiedSince) {
@@ -107,6 +111,7 @@ public class HycMasterDataSyncService {
                 Goods entity = existing != null ? existing : new Goods();
                 entity.setEnterpriseId(enterpriseId);
                 entity.setCode(mapped.code());
+                entity.setHycCode(record.inventoryCode());
                 entity.setName(mapped.name());
                 entity.setJp(PinyinHelperUtils.getPinYinHeadChar(mapped.name()));
                 entity.setSpec(mapped.spec());
@@ -183,6 +188,7 @@ public class HycMasterDataSyncService {
                 Supplier entity = existing != null ? existing : new Supplier();
                 entity.setEnterpriseId(enterpriseId);
                 entity.setCode(mapped.code());
+                entity.setHycCode(record.supplierCode());
                 entity.setSupplierName(mapped.supplierName());
                 entity.setType(mapped.supplierType());
                 if (supplierTypeRow != null) {
@@ -252,7 +258,13 @@ public class HycMasterDataSyncService {
                 Inventory existing = findExistingWarehouse(enterpriseId, key);
                 Inventory entity = existing != null ? existing : new Inventory();
                 entity.setEnterpriseId(enterpriseId);
-                entity.setCode(mapped.code());
+                // A synced warehouse keeps its local business code once assigned:
+                // a native warehouse may already own code == HYC code, in which
+                // case a collision-free local code is allocated for the new row.
+                entity.setCode(existing != null && !isBlank(existing.getCode())
+                        ? existing.getCode()
+                        : allocateWarehouseLocalCode(enterpriseId, record.warehouseCode()));
+                entity.setHycCode(record.warehouseCode());
                 entity.setInventoryName(mapped.inventoryName());
                 entity.setDeptId(dept.getId());
                 entity.setLinkman(mapped.linkman());
@@ -320,6 +332,7 @@ public class HycMasterDataSyncService {
                 Customer entity = existing != null ? existing : new Customer();
                 entity.setEnterpriseId(enterpriseId);
                 entity.setCode(mapped.code());
+                entity.setHycCode(record.customerCode());
                 entity.setName(mapped.name());
                 entity.setJp(PinyinHelperUtils.getPinYinHeadChar(mapped.name()));
                 entity.setLinkman(mapped.linkman());
@@ -386,68 +399,136 @@ public class HycMasterDataSyncService {
         throw new HycSyncException("PAGINATION_TRUNCATED", "HYC pagination exceeded max page limit of " + MAX_PAGES);
     }
 
-    private Goods findExistingGoods(int enterpriseId, String code) {
-        Long lansId = auditService.findIdempotency(enterpriseId, HycBizType.GOODS, code)
+    private Goods findExistingGoods(int enterpriseId, String hycCode) {
+        Long lansId = auditService.findIdempotency(enterpriseId, HycBizType.GOODS, hycCode)
                 .map(HycSyncIdempotency::getLansId)
                 .orElse(null);
         if (lansId != null) {
             Goods byId = goodsService.getById(lansId.intValue());
-            if (byId != null && byId.getEnterpriseId() == enterpriseId) {
+            // The idempotency record must point at a row of this tenant that is
+            // either not yet bound or already bound to this HYC code.
+            if (byId != null && Integer.valueOf(enterpriseId).equals(byId.getEnterpriseId())
+                    && ownsHycCode(byId.getHycCode(), hycCode)) {
                 return byId;
             }
         }
-        return goodsService.getOne(new LambdaQueryWrapper<Goods>()
+        Goods byCode = goodsService.getOne(new LambdaQueryWrapper<Goods>()
                 .eq(Goods::getEnterpriseId, enterpriseId)
-                .eq(Goods::getCode, code)
+                .eq(Goods::getHycCode, hycCode)
                 .last("LIMIT 1"), false);
+        if (byCode != null) {
+            return byCode;
+        }
+        return restoreTombstone(
+                externalLinkMapper.findDeletedGoodsId(enterpriseId, hycCode),
+                id -> externalLinkMapper.restoreDeletedGoods(id, enterpriseId, hycCode),
+                id -> goodsService.getById(id.intValue()));
     }
 
-    private Supplier findExistingSupplier(int enterpriseId, String code) {
-        Long lansId = auditService.findIdempotency(enterpriseId, HycBizType.SUPPLIER, code)
+    private Supplier findExistingSupplier(int enterpriseId, String hycCode) {
+        Long lansId = auditService.findIdempotency(enterpriseId, HycBizType.SUPPLIER, hycCode)
                 .map(HycSyncIdempotency::getLansId)
                 .orElse(null);
         if (lansId != null) {
             Supplier byId = supplierService.getById(lansId.intValue());
-            if (byId != null && byId.getEnterpriseId() == enterpriseId) {
+            if (byId != null && Integer.valueOf(enterpriseId).equals(byId.getEnterpriseId())
+                    && ownsHycCode(byId.getHycCode(), hycCode)) {
                 return byId;
             }
         }
-        return supplierService.getOne(new LambdaQueryWrapper<Supplier>()
+        Supplier byCode = supplierService.getOne(new LambdaQueryWrapper<Supplier>()
                 .eq(Supplier::getEnterpriseId, enterpriseId)
-                .eq(Supplier::getCode, code)
+                .eq(Supplier::getHycCode, hycCode)
                 .last("LIMIT 1"), false);
+        if (byCode != null) {
+            return byCode;
+        }
+        return restoreTombstone(
+                externalLinkMapper.findDeletedSupplierId(enterpriseId, hycCode),
+                id -> externalLinkMapper.restoreDeletedSupplier(id, enterpriseId, hycCode),
+                id -> supplierService.getById(id.intValue()));
     }
 
-    private Inventory findExistingWarehouse(int enterpriseId, String code) {
-        Long lansId = auditService.findIdempotency(enterpriseId, HycBizType.WAREHOUSE, code)
+    private Inventory findExistingWarehouse(int enterpriseId, String hycCode) {
+        Long lansId = auditService.findIdempotency(enterpriseId, HycBizType.WAREHOUSE, hycCode)
                 .map(HycSyncIdempotency::getLansId)
                 .orElse(null);
         if (lansId != null) {
             Inventory byId = inventoryService.getById(lansId.intValue());
-            if (byId != null && byId.getEnterpriseId() == enterpriseId) {
+            if (byId != null && Integer.valueOf(enterpriseId).equals(byId.getEnterpriseId())
+                    && ownsHycCode(byId.getHycCode(), hycCode)) {
                 return byId;
             }
         }
         return inventoryService.getOne(new LambdaQueryWrapper<Inventory>()
                 .eq(Inventory::getEnterpriseId, enterpriseId)
-                .eq(Inventory::getCode, code)
+                .eq(Inventory::getHycCode, hycCode)
                 .last("LIMIT 1"), false);
     }
 
-    private Customer findExistingCustomer(int enterpriseId, String code) {
-        Long lansId = auditService.findIdempotency(enterpriseId, HycBizType.CUSTOMER, code)
+    private Customer findExistingCustomer(int enterpriseId, String hycCode) {
+        Long lansId = auditService.findIdempotency(enterpriseId, HycBizType.CUSTOMER, hycCode)
                 .map(HycSyncIdempotency::getLansId)
                 .orElse(null);
         if (lansId != null) {
             Customer byId = customerService.getById(lansId.intValue());
-            if (byId != null && Integer.valueOf(enterpriseId).equals(byId.getEnterpriseId())) {
+            if (byId != null && Integer.valueOf(enterpriseId).equals(byId.getEnterpriseId())
+                    && ownsHycCode(byId.getHycCode(), hycCode)) {
                 return byId;
             }
         }
         return customerService.getOne(new LambdaQueryWrapper<Customer>()
                 .eq(Customer::getEnterpriseId, enterpriseId)
-                .eq(Customer::getCode, code)
+                .eq(Customer::getHycCode, hycCode)
                 .last("LIMIT 1"), false);
+    }
+
+    /**
+     * A row the idempotency record points at may only be reused when it carries
+     * no external identity yet, or exactly the identity being synced.
+     */
+    private static boolean ownsHycCode(String existingHycCode, String hycCode) {
+        return existingHycCode == null || existingHycCode.isBlank() || hycCode.equals(existingHycCode);
+    }
+
+    /**
+     * Revives a logically deleted row that still occupies the tenant's unique
+     * {@code (enterpriseId, hycCode)} key, so a re-sync updates it in place
+     * instead of failing on the unique key with a second insert.
+     */
+    private static <T> T restoreTombstone(
+            Long tombstoneId,
+            java.util.function.ToLongFunction<Long> restore,
+            java.util.function.Function<Long, T> reloader
+    ) {
+        if (tombstoneId == null || restore.applyAsLong(tombstoneId) != 1L) {
+            return null;
+        }
+        return reloader.apply(tombstoneId);
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static final int MAX_WAREHOUSE_CODE_ATTEMPTS = 500;
+
+    /**
+     * First free local warehouse business code: the HYC code itself, then
+     * {@code <HYC code>-HYC}, {@code <HYC code>-HYC-2}, ...
+     */
+    private String allocateWarehouseLocalCode(int enterpriseId, String hycCode) {
+        String candidate = hycCode;
+        for (int attempt = 0; attempt < MAX_WAREHOUSE_CODE_ATTEMPTS; attempt++) {
+            if (externalLinkMapper.countWarehouseCodeConflicts(enterpriseId, candidate, hycCode) == 0) {
+                return candidate;
+            }
+            candidate = attempt == 0 ? hycCode + "-HYC" : hycCode + "-HYC-" + (attempt + 1);
+        }
+        throw new HycSyncException(
+                "WAREHOUSE_CODE_CONFLICT",
+                "No free local warehouse code for hycCode=" + hycCode + " in enterpriseId=" + enterpriseId
+        );
     }
 
     private Goodstype ensureGoodstype(int enterpriseId, String categoryName) {

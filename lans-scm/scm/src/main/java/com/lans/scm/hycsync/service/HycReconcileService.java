@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.lans.scm.bean.*;
 import com.lans.scm.hycsync.adapter.HycClientRouter;
 import com.lans.scm.hycsync.entity.HycSyncConfig;
-import com.lans.scm.hycsync.entity.HycSyncIdempotency;
+import com.lans.scm.hycsync.exception.HycSyncException;
 import com.lans.scm.hycsync.mapping.HycDomainMapper;
 import com.lans.scm.hycsync.mapping.HycMappingTable;
 import com.lans.scm.hycsync.mapping.MappedModels.*;
@@ -93,28 +93,34 @@ public class HycReconcileService {
             int enterpriseId, HycConnectionSpec spec, HycMappingTable table, HycClient client
     ) {
         List<HycGoodsRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, client::fetchGoods);
-        Map<String, MappedGoods> hycByCode = new LinkedHashMap<>();
+        Map<String, HycGoodsRecord> hycByCode = new LinkedHashMap<>();
         for (HycGoodsRecord rec : hycList) {
-            hycByCode.put(rec.inventoryCode(), HycDomainMapper.mapGoods(rec, table));
+            hycByCode.put(rec.inventoryCode(), rec);
         }
 
         List<Goods> lansList = goodsService.list(new LambdaQueryWrapper<Goods>()
                 .eq(Goods::getEnterpriseId, enterpriseId)
-                .isNotNull(Goods::getCode)
-                .ne(Goods::getCode, ""));
+                .isNotNull(Goods::getHycCode)
+                .ne(Goods::getHycCode, ""))
+                .stream()
+                .filter(g -> hasHycCode(g.getHycCode()))
+                .toList();
         Map<String, Goods> lansByCode = lansList.stream()
-                .collect(Collectors.toMap(Goods::getCode, g -> g, (a, b) -> a, LinkedHashMap::new));
+                .collect(Collectors.toMap(Goods::getHycCode, g -> g, (a, b) -> a, LinkedHashMap::new));
 
         List<String> missing = new ArrayList<>();
         List<String> extra = new ArrayList<>();
         List<FieldMismatch> mismatches = new ArrayList<>();
 
-        for (Map.Entry<String, MappedGoods> entry : hycByCode.entrySet()) {
+        for (Map.Entry<String, HycGoodsRecord> entry : hycByCode.entrySet()) {
             String code = entry.getKey();
-            MappedGoods hyc = entry.getValue();
             Goods lans = lansByCode.get(code);
             if (lans == null) {
                 missing.add(code);
+                continue;
+            }
+            MappedGoods hyc = mapOrMismatch(code, () -> HycDomainMapper.mapGoods(entry.getValue(), table), mismatches);
+            if (hyc == null) {
                 continue;
             }
             compareField(mismatches, code, "name", hyc.name(), lans.getName());
@@ -136,28 +142,34 @@ public class HycReconcileService {
             int enterpriseId, HycConnectionSpec spec, HycMappingTable table, HycClient client
     ) {
         List<HycSupplierRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, client::fetchSuppliers);
-        Map<String, MappedSupplier> hycByCode = new LinkedHashMap<>();
+        Map<String, HycSupplierRecord> hycByCode = new LinkedHashMap<>();
         for (HycSupplierRecord rec : hycList) {
-            hycByCode.put(rec.supplierCode(), HycDomainMapper.mapSupplier(rec, table));
+            hycByCode.put(rec.supplierCode(), rec);
         }
 
         List<Supplier> lansList = supplierService.list(new LambdaQueryWrapper<Supplier>()
                 .eq(Supplier::getEnterpriseId, enterpriseId)
-                .isNotNull(Supplier::getCode)
-                .ne(Supplier::getCode, ""));
+                .isNotNull(Supplier::getHycCode)
+                .ne(Supplier::getHycCode, ""))
+                .stream()
+                .filter(s -> hasHycCode(s.getHycCode()))
+                .toList();
         Map<String, Supplier> lansByCode = lansList.stream()
-                .collect(Collectors.toMap(Supplier::getCode, s -> s, (a, b) -> a, LinkedHashMap::new));
+                .collect(Collectors.toMap(Supplier::getHycCode, s -> s, (a, b) -> a, LinkedHashMap::new));
 
         List<String> missing = new ArrayList<>();
         List<String> extra = new ArrayList<>();
         List<FieldMismatch> mismatches = new ArrayList<>();
 
-        for (Map.Entry<String, MappedSupplier> entry : hycByCode.entrySet()) {
+        for (Map.Entry<String, HycSupplierRecord> entry : hycByCode.entrySet()) {
             String code = entry.getKey();
-            MappedSupplier hyc = entry.getValue();
             Supplier lans = lansByCode.get(code);
             if (lans == null) {
                 missing.add(code);
+                continue;
+            }
+            MappedSupplier hyc = mapOrMismatch(code, () -> HycDomainMapper.mapSupplier(entry.getValue(), table), mismatches);
+            if (hyc == null) {
                 continue;
             }
             compareField(mismatches, code, "supplierName", hyc.supplierName(), lans.getSupplierName());
@@ -176,28 +188,34 @@ public class HycReconcileService {
             int enterpriseId, HycConnectionSpec spec, HycMappingTable table, HycClient client
     ) {
         List<HycWarehouseRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, client::fetchWarehouses);
-        Map<String, MappedWarehouse> hycByCode = new LinkedHashMap<>();
+        Map<String, HycWarehouseRecord> hycByCode = new LinkedHashMap<>();
         for (HycWarehouseRecord rec : hycList) {
-            hycByCode.put(rec.warehouseCode(), HycDomainMapper.mapWarehouse(rec, table));
+            hycByCode.put(rec.warehouseCode(), rec);
         }
 
         List<Inventory> lansList = inventoryService.list(new LambdaQueryWrapper<Inventory>()
                 .eq(Inventory::getEnterpriseId, enterpriseId)
-                .isNotNull(Inventory::getCode)
-                .ne(Inventory::getCode, ""));
+                .isNotNull(Inventory::getHycCode)
+                .ne(Inventory::getHycCode, ""))
+                .stream()
+                .filter(w -> hasHycCode(w.getHycCode()))
+                .toList();
         Map<String, Inventory> lansByCode = lansList.stream()
-                .collect(Collectors.toMap(Inventory::getCode, w -> w, (a, b) -> a, LinkedHashMap::new));
+                .collect(Collectors.toMap(Inventory::getHycCode, w -> w, (a, b) -> a, LinkedHashMap::new));
 
         List<String> missing = new ArrayList<>();
         List<String> extra = new ArrayList<>();
         List<FieldMismatch> mismatches = new ArrayList<>();
 
-        for (Map.Entry<String, MappedWarehouse> entry : hycByCode.entrySet()) {
+        for (Map.Entry<String, HycWarehouseRecord> entry : hycByCode.entrySet()) {
             String code = entry.getKey();
-            MappedWarehouse hyc = entry.getValue();
             Inventory lans = lansByCode.get(code);
             if (lans == null) {
                 missing.add(code);
+                continue;
+            }
+            MappedWarehouse hyc = mapOrMismatch(code, () -> HycDomainMapper.mapWarehouse(entry.getValue(), table), mismatches);
+            if (hyc == null) {
                 continue;
             }
             compareField(mismatches, code, "inventoryName", hyc.inventoryName(), lans.getInventoryName());
@@ -215,28 +233,34 @@ public class HycReconcileService {
             int enterpriseId, HycConnectionSpec spec, HycMappingTable table, HycClient client
     ) {
         List<HycCustomerRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, client::fetchCustomers);
-        Map<String, MappedCustomer> hycByCode = new LinkedHashMap<>();
+        Map<String, HycCustomerRecord> hycByCode = new LinkedHashMap<>();
         for (HycCustomerRecord rec : hycList) {
-            hycByCode.put(rec.customerCode(), HycDomainMapper.mapCustomer(rec, table));
+            hycByCode.put(rec.customerCode(), rec);
         }
 
         List<Customer> lansList = customerService.list(new LambdaQueryWrapper<Customer>()
                 .eq(Customer::getEnterpriseId, enterpriseId)
-                .isNotNull(Customer::getCode)
-                .ne(Customer::getCode, ""));
+                .isNotNull(Customer::getHycCode)
+                .ne(Customer::getHycCode, ""))
+                .stream()
+                .filter(c -> hasHycCode(c.getHycCode()))
+                .toList();
         Map<String, Customer> lansByCode = lansList.stream()
-                .collect(Collectors.toMap(Customer::getCode, c -> c, (a, b) -> a, LinkedHashMap::new));
+                .collect(Collectors.toMap(Customer::getHycCode, c -> c, (a, b) -> a, LinkedHashMap::new));
 
         List<String> missing = new ArrayList<>();
         List<String> extra = new ArrayList<>();
         List<FieldMismatch> mismatches = new ArrayList<>();
 
-        for (Map.Entry<String, MappedCustomer> entry : hycByCode.entrySet()) {
+        for (Map.Entry<String, HycCustomerRecord> entry : hycByCode.entrySet()) {
             String code = entry.getKey();
-            MappedCustomer hyc = entry.getValue();
             Customer lans = lansByCode.get(code);
             if (lans == null) {
                 missing.add(code);
+                continue;
+            }
+            MappedCustomer hyc = mapOrMismatch(code, () -> HycDomainMapper.mapCustomer(entry.getValue(), table), mismatches);
+            if (hyc == null) {
                 continue;
             }
             compareField(mismatches, code, "name", hyc.name(), lans.getName());
@@ -248,6 +272,24 @@ public class HycReconcileService {
             }
         }
         return buildDiff(HycBizType.CUSTOMER.name(), hycByCode.size(), lansByCode.size(), missing, extra, mismatches);
+    }
+
+    private static boolean hasHycCode(String hycCode) {
+        return hycCode != null && !hycCode.isBlank();
+    }
+
+    private <M> M mapOrMismatch(String code, java.util.function.Supplier<M> mapper, List<FieldMismatch> mismatches) {
+        try {
+            return mapper.get();
+        } catch (HycSyncException ex) {
+            mismatches.add(new FieldMismatch(
+                    code,
+                    "mapping",
+                    "HYC side: " + ex.getCode() + ": " + ex.getMessage(),
+                    "LANS side: field mapping missing or disabled for this record"
+            ));
+            return null;
+        }
     }
 
     private EntityReconcileDiff reconcileSaleOrders(
@@ -312,11 +354,7 @@ public class HycReconcileService {
                 .in(OrdersSaleOutinv::getOrderSaleId, syncOrderIds)
                 .orderByAsc(OrdersSaleOutinv::getId));
 
-        Set<String> succeededCodes = auditService
-                .listIdempotencyByStatus(enterpriseId, HycBizType.SALE_OUTBOUND, HycSyncStatus.SUCCESS)
-                .stream()
-                .map(HycSyncIdempotency::getExternalKey)
-                .collect(Collectors.toSet());
+        Set<String> succeededCodes = auditService.listRealSucceededOutboundKeys(enterpriseId);
 
         List<String> pendingOrFailed = new ArrayList<>();
         int writtenBack = 0;
@@ -339,11 +377,22 @@ public class HycReconcileService {
     ) {
         List<OrderItemSale> lansItems = orderItemSaleService.list(new LambdaQueryWrapper<OrderItemSale>()
                 .eq(OrderItemSale::getOrderId, lansOrderId));
-        Map<Integer, String> goodsCodeById = goodsService.list(new LambdaQueryWrapper<Goods>()
-                        .eq(Goods::getEnterpriseId, enterpriseId))
-                .stream()
-                .filter(g -> g.getId() != null && g.getCode() != null)
-                .collect(Collectors.toMap(Goods::getId, Goods::getCode, (a, b) -> a));
+        // Line identity is the goods HYC code, never the local business code
+        // (which a tenant may rename freely). Only the goods referenced by this
+        // order's lines are loaded.
+        Set<Integer> referencedGoodsIds = lansItems.stream()
+                .map(OrderItemSale::getGoodsId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Integer, String> hycCodeByGoodsId = new HashMap<>();
+        if (!referencedGoodsIds.isEmpty()) {
+            for (Goods goods : goodsService.listByIds(referencedGoodsIds)) {
+                if (goods.getId() != null && Integer.valueOf(enterpriseId).equals(goods.getEnterpriseId())
+                        && hasHycCode(goods.getHycCode())) {
+                    hycCodeByGoodsId.put(goods.getId(), goods.getHycCode());
+                }
+            }
+        }
 
         List<String> hycSignatures = hycDetails.stream()
                 .map(d -> formatLineSignature(d.inventoryCode(), d.quantity(), d.amount()))
@@ -351,9 +400,13 @@ public class HycReconcileService {
                 .toList();
         List<String> lansSignatures = lansItems.stream()
                 .map(item -> {
-                    String gCode = goodsCodeById.getOrDefault(item.getGoodsId(), "goodsId:" + item.getGoodsId());
                     BigDecimal qty = item.getOrderCount() != null ? item.getOrderCount() : BigDecimal.ZERO;
                     BigDecimal amt = item.getItemSum() != null ? item.getItemSum() : BigDecimal.ZERO;
+                    // A line whose goods carry no external identity is flagged
+                    // explicitly so it can never be matched by coincidence.
+                    String gCode = hycCodeByGoodsId.containsKey(item.getGoodsId())
+                            ? hycCodeByGoodsId.get(item.getGoodsId())
+                            : "missing-hycCode:goodsId=" + item.getGoodsId();
                     return formatLineSignature(gCode, qty, amt);
                 })
                 .sorted()

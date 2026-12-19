@@ -11,6 +11,7 @@ import com.lans.scm.hycsync.model.*;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -271,11 +272,7 @@ public class HycPayloadParser {
     }
 
     private int requiredPositiveInt(JsonNode node, String field, String fieldPath) {
-        JsonNode value = node.get(field);
-        if (value == null || !value.canConvertToInt()) {
-            throw new HycBoundaryException("INVALID_NUMBER", fieldPath + " must be a positive integer");
-        }
-        int parsed = value.asInt();
+        int parsed = readExactInt(node, field, fieldPath);
         if (parsed <= 0) {
             throw new HycBoundaryException("INVALID_NUMBER", fieldPath + " must be > 0, got: " + parsed);
         }
@@ -283,15 +280,57 @@ public class HycPayloadParser {
     }
 
     private long requiredNonNegativeLong(JsonNode node, String field, String fieldPath) {
-        JsonNode value = node.get(field);
-        if (value == null || !value.canConvertToLong()) {
-            throw new HycBoundaryException("INVALID_NUMBER", fieldPath + " must be a non-negative integer");
-        }
-        long parsed = value.asLong();
+        long parsed = readExactLong(node, field, fieldPath);
         if (parsed < 0) {
             throw new HycBoundaryException("INVALID_NUMBER", fieldPath + " must be >= 0, got: " + parsed);
         }
         return parsed;
+    }
+
+    private int readExactInt(JsonNode node, String field, String fieldPath) {
+        return readIntegralNumber(node, field, fieldPath, Integer.MIN_VALUE, Integer.MAX_VALUE).intValueExact();
+    }
+
+    private long readExactLong(JsonNode node, String field, String fieldPath) {
+        return readIntegralNumber(node, field, fieldPath, Long.MIN_VALUE, Long.MAX_VALUE).longValueExact();
+    }
+
+    private BigInteger readIntegralNumber(
+            JsonNode node,
+            String field,
+            String fieldPath,
+            long minInclusive,
+            long maxInclusive
+    ) {
+        JsonNode value = node.get(field);
+        if (value == null || value.isNull()) {
+            throw new HycBoundaryException("MISSING_FIELD", fieldPath + " is required");
+        }
+        if (!value.isIntegralNumber()) {
+            throw new HycBoundaryException(
+                    "INVALID_NUMBER",
+                    fieldPath + " must be an integer, got: " + value.asText()
+            );
+        }
+        BigDecimal decimal = value.decimalValue();
+        BigInteger exact;
+        try {
+            exact = decimal.toBigIntegerExact();
+        } catch (ArithmeticException ex) {
+            throw new HycBoundaryException(
+                    "INVALID_NUMBER",
+                    fieldPath + " must be a whole number, got: " + decimal.toPlainString(),
+                    ex
+            );
+        }
+        if (exact.compareTo(BigInteger.valueOf(minInclusive)) < 0
+                || exact.compareTo(BigInteger.valueOf(maxInclusive)) > 0) {
+            throw new HycBoundaryException(
+                    "INVALID_NUMBER",
+                    fieldPath + " is out of range, got: " + decimal.toPlainString()
+            );
+        }
+        return exact;
     }
 
     private BigDecimal requiredPositiveDecimal(JsonNode node, String field, String fieldPath) {

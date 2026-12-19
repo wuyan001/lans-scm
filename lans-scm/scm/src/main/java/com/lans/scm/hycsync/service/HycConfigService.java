@@ -18,10 +18,12 @@ import com.lans.scm.hycsync.web.HycWebDto.HycConfigTestRequest;
 import com.lans.scm.hycsync.web.HycWebDto.HycConfigView;
 import com.lans.scm.hycsync.web.HycWebDto.HycMappingSaveRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 @Service
@@ -205,6 +207,20 @@ public class HycConfigService {
         return mappingMapper.selectList(wrapper);
     }
 
+    /**
+     * Saves one mapping row atomically. Every step (sibling default reset,
+     * duplicate-key guard, insert/update) runs in one transaction, and the
+     * sibling rows of the same mapping type are row-locked first so concurrent
+     * default changes for one tenant are serialized.
+     *
+     * @throws HycBoundaryException {@code MAPPING_NOT_FOUND} when an explicit id
+     *                               does not belong to the tenant (never falls
+     *                               back to another row);
+     *                               {@code DUPLICATE_MAPPING_KEY} when another
+     *                               row of the same type already owns the
+     *                               normalized key.
+     */
+    @Transactional(rollbackFor = Exception.class)
     public HycFieldMapping saveMapping(int enterpriseId, HycMappingSaveRequest request) {
         if (request == null) {
             throw new HycBoundaryException("INVALID_MAPPING", "Mapping payload must not be null");
@@ -212,21 +228,37 @@ public class HycConfigService {
         validator.validateMapping(request.mappingType(), request.hycKey(), request.lansValue());
         HycMappingType type = HycMappingType.parse(request.mappingType());
         String hycKey = request.hycKey().trim();
-        String lansValue = request.lansValue().trim();
+        String lansValue = normalizeLansValue(type, request.lansValue());
+
+        List<HycFieldMapping> siblings = mappingMapper.selectList(new LambdaQueryWrapper<HycFieldMapping>()
+                .eq(HycFieldMapping::getEnterpriseId, enterpriseId)
+                .eq(HycFieldMapping::getMappingType, type.name())
+                .orderByAsc(HycFieldMapping::getId)
+                .last("FOR UPDATE"));
 
         HycFieldMapping existing = null;
         if (request.id() != null) {
-            existing = mappingMapper.selectOne(new LambdaQueryWrapper<HycFieldMapping>()
-                    .eq(HycFieldMapping::getEnterpriseId, enterpriseId)
-                    .eq(HycFieldMapping::getId, request.id())
-                    .last("LIMIT 1"));
+            existing = siblings.stream()
+                    .filter(row -> request.id().equals(row.getId()))
+                    .findFirst()
+                    .orElseThrow(() -> new HycBoundaryException(
+                            "MAPPING_NOT_FOUND",
+                            "Mapping not found for id=" + request.id() + " in enterpriseId=" + enterpriseId
+                    ));
+        } else {
+            existing = siblings.stream()
+                    .filter(row -> hycKey.equals(trimToNull(row.getHycKey())))
+                    .findFirst()
+                    .orElse(null);
         }
-        if (existing == null) {
-            existing = mappingMapper.selectOne(new LambdaQueryWrapper<HycFieldMapping>()
-                    .eq(HycFieldMapping::getEnterpriseId, enterpriseId)
-                    .eq(HycFieldMapping::getMappingType, type.name())
-                    .eq(HycFieldMapping::getHycKey, hycKey)
-                    .last("LIMIT 1"));
+        for (HycFieldMapping sibling : siblings) {
+            if (sibling != existing && hycKey.equals(trimToNull(sibling.getHycKey()))) {
+                throw new HycBoundaryException(
+                        "DUPLICATE_MAPPING_KEY",
+                        "Another " + type + " mapping already owns hycKey=" + hycKey
+                                + " (id=" + sibling.getId() + ") in enterpriseId=" + enterpriseId
+                );
+            }
         }
 
         HycFieldMapping target = existing != null ? existing : new HycFieldMapping();
@@ -239,12 +271,51 @@ public class HycConfigService {
         target.setEnabled(request.enabled() == null ? Boolean.TRUE : request.enabled());
         target.setRemark(request.remark());
 
+        // Keep at most one effective (enabled) default row per mapping type:
+        // before saving a new default row, clear isDefault on all sibling rows.
+        if (Boolean.TRUE.equals(target.getIsDefault()) && Boolean.TRUE.equals(target.getEnabled())) {
+            LambdaUpdateWrapper<HycFieldMapping> clearDefaults = new LambdaUpdateWrapper<HycFieldMapping>()
+                    .eq(HycFieldMapping::getEnterpriseId, enterpriseId)
+                    .eq(HycFieldMapping::getMappingType, type.name())
+                    .set(HycFieldMapping::getIsDefault, false);
+            if (target.getId() != null) {
+                clearDefaults.ne(HycFieldMapping::getId, target.getId());
+            }
+            mappingMapper.update(null, clearDefaults);
+        }
+
         if (existing == null) {
             mappingMapper.insert(target);
         } else {
             mappingMapper.updateById(target);
         }
         return target;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String normalizeLansValue(HycMappingType type, String rawValue) {
+        String trimmed = rawValue.trim();
+        return switch (type) {
+            case GOODS_USAGE -> {
+                StringBuilder normalized = new StringBuilder();
+                for (String segment : trimmed.split(",", -1)) {
+                    if (normalized.length() > 0) {
+                        normalized.append(',');
+                    }
+                    normalized.append(segment.trim());
+                }
+                yield normalized.toString();
+            }
+            case ORDER_STATUS -> trimmed.toUpperCase(Locale.ROOT);
+            default -> trimmed;
+        };
     }
 
     public boolean deleteMapping(int enterpriseId, Long id) {
@@ -258,15 +329,20 @@ public class HycConfigService {
     }
 
     public HycMappingTable loadMappingTable(int enterpriseId) {
+        // Load every mapping row (enabled and disabled) so that disabled rows can
+        // block the built-in defaults instead of being silently ignored. Rows are
+        // ordered by id so that resolution among same-type rows is deterministic.
         List<HycFieldMapping> rows = mappingMapper.selectList(new LambdaQueryWrapper<HycFieldMapping>()
                 .eq(HycFieldMapping::getEnterpriseId, enterpriseId)
-                .eq(HycFieldMapping::getEnabled, Boolean.TRUE));
+                .orderByAsc(HycFieldMapping::getMappingType)
+                .orderByAsc(HycFieldMapping::getId));
         List<HycMappingTable.Rule> rules = rows.stream()
                 .map(row -> new HycMappingTable.Rule(
                         HycMappingType.parse(row.getMappingType()),
                         row.getHycKey(),
                         row.getLansValue(),
-                        Boolean.TRUE.equals(row.getEnabled())
+                        Boolean.TRUE.equals(row.getEnabled()),
+                        Boolean.TRUE.equals(row.getIsDefault())
                 ))
                 .toList();
         return HycMappingTable.withOverrides(rules);

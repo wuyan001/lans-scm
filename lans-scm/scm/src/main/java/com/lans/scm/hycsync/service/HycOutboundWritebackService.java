@@ -3,7 +3,6 @@ package com.lans.scm.hycsync.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.lans.scm.bean.*;
 import com.lans.scm.hycsync.adapter.HycClientRouter;
-import com.lans.scm.hycsync.entity.HycSyncIdempotency;
 import com.lans.scm.hycsync.exception.HycSyncException;
 import com.lans.scm.hycsync.mapping.HycDomainMapper;
 import com.lans.scm.hycsync.mapping.HycMappingTable;
@@ -73,11 +72,9 @@ public class HycOutboundWritebackService {
             return HycSyncSummary.empty();
         }
 
-        Set<String> succeededCodes = auditService
-                .listIdempotencyByStatus(enterpriseId, HycBizType.SALE_OUTBOUND, HycSyncStatus.SUCCESS)
-                .stream()
-                .map(HycSyncIdempotency::getExternalKey)
-                .collect(Collectors.toSet());
+        // Only real (non-simulated) write-backs suppress a push: a FAKE drill
+        // records under its own "FAKE:" key and never counts here.
+        Set<String> succeededCodes = auditService.listRealSucceededOutboundKeys(enterpriseId);
 
         HycSyncSummary summary = HycSyncSummary.empty();
         for (OrdersSaleOutinv outinv : outbounds) {
@@ -123,7 +120,10 @@ public class HycOutboundWritebackService {
     ) {
         long start = System.currentTimeMillis();
         String outboundCode = outinv.getCode();
-        Optional<String> claim = auditService.tryClaimOutbound(enterpriseId, outboundCode, outinv.getId());
+        // The simulated adapter keeps its own idempotency namespace so a FAKE
+        // drill can never mark a real outbound as already pushed.
+        String idempotencyKey = HycSyncAuditService.outboundIdempotencyKey(spec.adapterMode(), outboundCode);
+        Optional<String> claim = auditService.tryClaimOutbound(enterpriseId, idempotencyKey, outinv.getId());
         if (claim.isEmpty()) {
             return HycSyncStatus.SKIPPED;
         }
@@ -138,20 +138,35 @@ public class HycOutboundWritebackService {
             ack = client.pushSaleOutbound(spec, pushRequest);
         } catch (RuntimeException ex) {
             String errHash = pushRequest != null ? auditService.payloadHash(pushRequest) : null;
-            int retryCount = auditService.failOutboundClaim(
-                    enterpriseId, outboundCode, claimToken, outinv.getId(), errHash, ex.getMessage()
+            HycSyncAuditService.FailClaimOutcome failed = auditService.failOutboundClaim(
+                    enterpriseId, idempotencyKey, claimToken, outinv.getId(), errHash, ex.getMessage()
             );
+            if (!failed.owned()) {
+                // The claim lease expired and a newer worker took over: this
+                // worker no longer owns the outcome, so it must not audit a
+                // misleading FAILED attempt.
+                log.warn("Outbound write-back claim lost for code={} while failing; another worker took over, skipping FAILED audit",
+                        outboundCode);
+                return HycSyncStatus.SKIPPED;
+            }
             auditService.recordLog(
                     enterpriseId, HycBizType.SALE_OUTBOUND, HycSyncDirection.LANS_TO_HYC, outboundCode,
-                    HycSyncStatus.FAILED, retryCount, pushRequest, null, ex.getMessage(),
+                    HycSyncStatus.FAILED, failed.retryCount(), pushRequest, null, ex.getMessage(),
                     System.currentTimeMillis() - start
             );
             return HycSyncStatus.FAILED;
         }
 
-        auditService.completeOutboundClaim(
-                enterpriseId, outboundCode, claimToken, outinv.getId(), ack.hycBillNo(), hash
+        boolean completed = auditService.completeOutboundClaim(
+                enterpriseId, idempotencyKey, claimToken, outinv.getId(), ack.hycBillNo(), hash
         );
+        if (!completed) {
+            // The outbound claim was taken over by another worker while we were pushing.
+            // Do not report SUCCESS: the other worker owns the write-back outcome now.
+            log.warn("Outbound write-back claim lost for code={} (hycBillNo={}); another worker took over, skipping SUCCESS audit",
+                    outboundCode, ack.hycBillNo());
+            return HycSyncStatus.SKIPPED;
+        }
         try {
             auditService.recordLog(
                     enterpriseId, HycBizType.SALE_OUTBOUND, HycSyncDirection.LANS_TO_HYC, outboundCode,
@@ -173,8 +188,9 @@ public class HycOutboundWritebackService {
     ) {
         Customer customer = customerService.getById(parentOrder.getCustomerId());
         if (customer == null || !Integer.valueOf(enterpriseId).equals(customer.getEnterpriseId())
-                || customer.getCode() == null || customer.getCode().isBlank()) {
-            throw new HycSyncException("MISSING_CUSTOMER_CODE", "Customer code missing for customerId=" + parentOrder.getCustomerId());
+                || !hasHycCode(customer.getHycCode())) {
+            throw new HycSyncException("MISSING_CUSTOMER_HYC_CODE",
+                    "Customer HYC code missing for customerId=" + parentOrder.getCustomerId());
         }
 
         List<OrderItemSaleOut> itemOuts = orderItemSaleinvoutService.list(new LambdaQueryWrapper<OrderItemSaleOut>()
@@ -188,15 +204,15 @@ public class HycOutboundWritebackService {
         for (OrderItemSaleOut item : itemOuts) {
             Goods goods = goodsService.getById(item.getGoodsId());
             if (goods == null || goods.getEnterpriseId() != enterpriseId
-                    || goods.getCode() == null || goods.getCode().isBlank()) {
-                throw new HycSyncException("MISSING_GOODS_CODE", "Goods code missing for goodsId=" + item.getGoodsId());
+                    || !hasHycCode(goods.getHycCode())) {
+                throw new HycSyncException("MISSING_GOODS_HYC_CODE", "Goods HYC code missing for goodsId=" + item.getGoodsId());
             }
             String warehouseCode = resolveWarehouseCode(enterpriseId, item.getInventoryId());
             BigDecimal qty = item.getInvOutCount() != null ? item.getInvOutCount() : BigDecimal.ZERO;
             BigDecimal price = item.getPrice() != null ? item.getPrice() : BigDecimal.ZERO;
             BigDecimal amount = item.getSum() != null ? item.getSum() : price.multiply(qty);
             lines.add(new OutboundLineRef(
-                    goods.getCode(),
+                    goods.getHycCode(),
                     warehouseCode,
                     item.getGoodsUnit() != null ? item.getGoodsUnit() : "",
                     qty,
@@ -211,21 +227,25 @@ public class HycOutboundWritebackService {
                 parentOrder.getCode(),
                 parentOrder.getHycOrderId(),
                 parentOrder.getHycOrderCode(),
-                customer.getCode(),
+                customer.getHycCode(),
                 billDate
         );
         return HycDomainMapper.buildOutboundPushRequest(bookId, header, lines, table);
+    }
+
+    private static boolean hasHycCode(String hycCode) {
+        return hycCode != null && !hycCode.isBlank();
     }
 
     private String resolveWarehouseCode(int enterpriseId, Integer inventoryId) {
         if (inventoryId != null) {
             Inventory inv = inventoryService.getById(inventoryId);
             if (inv != null && Integer.valueOf(enterpriseId).equals(inv.getEnterpriseId())
-                    && inv.getCode() != null && !inv.getCode().isBlank()) {
-                return inv.getCode();
+                    && hasHycCode(inv.getHycCode())) {
+                return inv.getHycCode();
             }
         }
-        throw new HycSyncException("MISSING_WAREHOUSE_CODE", "Warehouse code missing for inventoryId=" + inventoryId);
+        throw new HycSyncException("MISSING_WAREHOUSE_HYC_CODE", "Warehouse HYC code missing for inventoryId=" + inventoryId);
     }
 
     private LocalDate toLocalDate(Date date) {

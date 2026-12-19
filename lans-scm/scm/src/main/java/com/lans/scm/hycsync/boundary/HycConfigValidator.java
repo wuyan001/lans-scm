@@ -1,6 +1,7 @@
 package com.lans.scm.hycsync.boundary;
 
 import com.lans.scm.hycsync.exception.HycBoundaryException;
+import com.lans.scm.hycsync.mapping.HycCodeMappings;
 import com.lans.scm.hycsync.model.HycAdapterMode;
 import com.lans.scm.hycsync.model.HycMappingType;
 import org.springframework.scheduling.support.CronExpression;
@@ -95,8 +96,28 @@ public class HycConfigValidator {
     }
 
     public void validateMapping(String mappingType, String hycKey, String lansValue) {
-        HycMappingType.parse(mappingType);
-        validateRequiredText(hycKey, "hycKey");
-        validateRequiredText(lansValue, "lansValue");
+        HycMappingType type = HycMappingType.parse(mappingType);
+        String validatedKey = validateRequiredText(hycKey, "hycKey");
+        String validatedValue = validateRequiredText(lansValue, "lansValue");
+        switch (type) {
+            // Integer-coded targets are parsed by the same code the mapper uses,
+            // so a saved value can never fail later during synchronization.
+            case GOODS_USAGE -> HycCodeMappings.parseCodes(type, validatedValue);
+            case SUPPLIER_CLASS -> HycCodeMappings.parseSingleCode(type, validatedValue);
+            case ORDER_STATUS -> validateOrderStatusValue(validatedValue);
+            case WAREHOUSE_CLASS, UNIT -> {
+                // Non-blank text is already guaranteed by validateRequiredText.
+            }
+        }
+    }
+
+    private void validateOrderStatusValue(String value) {
+        String normalized = value.toUpperCase(Locale.ROOT);
+        if (!"ELIGIBLE".equals(normalized) && !"INELIGIBLE".equals(normalized)) {
+            throw new HycBoundaryException(
+                    "INVALID_MAPPING_VALUE",
+                    "ORDER_STATUS lansValue must be ELIGIBLE or INELIGIBLE: " + value
+            );
+        }
     }
 }

@@ -9,6 +9,7 @@ import com.lans.scm.hycsync.entity.HycSyncIdempotency;
 import com.lans.scm.hycsync.entity.HycSyncLog;
 import com.lans.scm.hycsync.mapper.HycSyncIdempotencyMapper;
 import com.lans.scm.hycsync.mapper.HycSyncLogMapper;
+import com.lans.scm.hycsync.model.HycAdapterMode;
 import com.lans.scm.hycsync.model.HycBizType;
 import com.lans.scm.hycsync.model.HycSyncDirection;
 import com.lans.scm.hycsync.model.HycSyncStatus;
@@ -22,7 +23,9 @@ import java.util.Date;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class HycSyncAuditService {
@@ -64,16 +67,39 @@ public class HycSyncAuditService {
                 .eq(HycSyncIdempotency::getBizType, bizType.name()));
     }
 
-    private static final long STALE_CLAIM_MS = 10 * 60 * 1000L;
+    /**
+     * Prefix of the idempotency key used when the outbound write-back runs
+     * against the simulated (cassette) adapter. Simulated and real write-backs
+     * never share an idempotency row, so a drill in FAKE mode can never mark a
+     * real outbound as already pushed.
+     */
+    public static final String SIMULATED_KEY_PREFIX = "FAKE:";
 
-    public Optional<String> tryClaimOutbound(int enterpriseId, String outboundCode, Long lansId) {
+    /**
+     * Idempotency key of an outbound write-back: the outbound code itself for
+     * the real adapter, a namespaced key for the simulated adapter.
+     */
+    public static String outboundIdempotencyKey(HycAdapterMode adapterMode, String outboundCode) {
+        return adapterMode == HycAdapterMode.FAKE ? SIMULATED_KEY_PREFIX + outboundCode : outboundCode;
+    }
+
+    /** True when the key belongs to the simulated adapter namespace. */
+    public static boolean isSimulatedKey(String externalKey) {
+        return externalKey != null && externalKey.startsWith(SIMULATED_KEY_PREFIX);
+    }
+
+    // Must cover the worst case of one push: maxRetries auth attempts plus
+    // maxRetries authorized attempts (60s timeout each) and their backoff.
+    private static final long STALE_CLAIM_MS = 20 * 60 * 1000L;
+
+    public Optional<String> tryClaimOutbound(int enterpriseId, String idempotencyKey, Long lansId) {
         Date now = new Date();
         Date staleThreshold = new Date(now.getTime() - STALE_CLAIM_MS);
         String claimToken = "claim:" + UUID.randomUUID();
         HycSyncIdempotency claim = new HycSyncIdempotency();
         claim.setEnterpriseId(enterpriseId);
         claim.setBizType(HycBizType.SALE_OUTBOUND.name());
-        claim.setExternalKey(outboundCode);
+        claim.setExternalKey(idempotencyKey);
         claim.setLansId(lansId);
         claim.setPayloadHash(claimToken);
         claim.setStatus(HycSyncStatus.PROCESSING.name());
@@ -86,7 +112,7 @@ public class HycSyncAuditService {
             int updated = idempotencyMapper.update(null, new LambdaUpdateWrapper<HycSyncIdempotency>()
                     .eq(HycSyncIdempotency::getEnterpriseId, enterpriseId)
                     .eq(HycSyncIdempotency::getBizType, HycBizType.SALE_OUTBOUND.name())
-                    .eq(HycSyncIdempotency::getExternalKey, outboundCode)
+                    .eq(HycSyncIdempotency::getExternalKey, idempotencyKey)
                     .and(w -> w.eq(HycSyncIdempotency::getStatus, HycSyncStatus.FAILED.name())
                             .or(p -> p.eq(HycSyncIdempotency::getStatus, HycSyncStatus.PROCESSING.name())
                                     .lt(HycSyncIdempotency::getUpdateTime, staleThreshold)))
@@ -100,7 +126,7 @@ public class HycSyncAuditService {
 
     public boolean completeOutboundClaim(
             int enterpriseId,
-            String outboundCode,
+            String idempotencyKey,
             String claimToken,
             Long lansId,
             String hycBillNo,
@@ -109,7 +135,7 @@ public class HycSyncAuditService {
         int updated = idempotencyMapper.update(null, new LambdaUpdateWrapper<HycSyncIdempotency>()
                 .eq(HycSyncIdempotency::getEnterpriseId, enterpriseId)
                 .eq(HycSyncIdempotency::getBizType, HycBizType.SALE_OUTBOUND.name())
-                .eq(HycSyncIdempotency::getExternalKey, outboundCode)
+                .eq(HycSyncIdempotency::getExternalKey, idempotencyKey)
                 .eq(HycSyncIdempotency::getStatus, HycSyncStatus.PROCESSING.name())
                 .eq(HycSyncIdempotency::getPayloadHash, claimToken)
                 .set(HycSyncIdempotency::getLansId, lansId)
@@ -121,9 +147,21 @@ public class HycSyncAuditService {
         return updated == 1;
     }
 
-    public int failOutboundClaim(
+    /** Outcome of marking an outbound claim as failed. */
+    public record FailClaimOutcome(boolean owned, int retryCount) {
+    }
+
+    /**
+     * Marks the claim as failed and increments its retry count.
+     * <p>
+     * {@code owned} is false when this worker no longer owns the claim (its
+     * lease expired and a newer worker took it over, or the row was completed
+     * meanwhile). The stale worker must then not audit the attempt as FAILED;
+     * {@code retryCount} is the row's current count for information only.
+     */
+    public FailClaimOutcome failOutboundClaim(
             int enterpriseId,
-            String outboundCode,
+            String idempotencyKey,
             String claimToken,
             Long lansId,
             String payloadHash,
@@ -132,7 +170,7 @@ public class HycSyncAuditService {
         int updated = idempotencyMapper.update(null, new LambdaUpdateWrapper<HycSyncIdempotency>()
                 .eq(HycSyncIdempotency::getEnterpriseId, enterpriseId)
                 .eq(HycSyncIdempotency::getBizType, HycBizType.SALE_OUTBOUND.name())
-                .eq(HycSyncIdempotency::getExternalKey, outboundCode)
+                .eq(HycSyncIdempotency::getExternalKey, idempotencyKey)
                 .eq(HycSyncIdempotency::getStatus, HycSyncStatus.PROCESSING.name())
                 .eq(HycSyncIdempotency::getPayloadHash, claimToken)
                 .set(HycSyncIdempotency::getLansId, lansId)
@@ -142,13 +180,27 @@ public class HycSyncAuditService {
                 .setSql("retryCount = COALESCE(retryCount, 0) + 1")
                 .set(HycSyncIdempotency::getUpdateTime, new Date()));
         if (updated == 0) {
-            return findIdempotency(enterpriseId, HycBizType.SALE_OUTBOUND, outboundCode)
-                    .map(row -> row.getRetryCount() == null ? 0 : row.getRetryCount())
-                    .orElse(0);
+            return new FailClaimOutcome(false, currentRetryCount(enterpriseId, idempotencyKey));
         }
-        return findIdempotency(enterpriseId, HycBizType.SALE_OUTBOUND, outboundCode)
-                .map(row -> row.getRetryCount() == null ? 1 : row.getRetryCount())
-                .orElse(1);
+        return new FailClaimOutcome(true, Math.max(1, currentRetryCount(enterpriseId, idempotencyKey)));
+    }
+
+    private int currentRetryCount(int enterpriseId, String idempotencyKey) {
+        return findIdempotency(enterpriseId, HycBizType.SALE_OUTBOUND, idempotencyKey)
+                .map(row -> row.getRetryCount() == null ? 0 : row.getRetryCount())
+                .orElse(0);
+    }
+
+    /**
+     * Outbound codes of the tenant that were really (non-simulated) pushed to
+     * HYC. Simulated-adapter records never count as written back.
+     */
+    public Set<String> listRealSucceededOutboundKeys(int enterpriseId) {
+        return listIdempotencyByStatus(enterpriseId, HycBizType.SALE_OUTBOUND, HycSyncStatus.SUCCESS)
+                .stream()
+                .map(HycSyncIdempotency::getExternalKey)
+                .filter(key -> !isSimulatedKey(key))
+                .collect(Collectors.toSet());
     }
 
     public HycSyncIdempotency upsertIdempotency(

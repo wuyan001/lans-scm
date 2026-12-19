@@ -44,6 +44,7 @@ public class HycSyncOrchestrator {
 
     public Map<String, Object> trigger(int enterpriseId, HycSyncScope scope, boolean fullSync) {
         HycSyncConfig config = configService.requireConfigEntity(enterpriseId);
+        requireGlobalSwitch(config);
         HycConnectionSpec spec = configService.toConnectionSpec(config);
         HycMappingTable mappingTable = configService.loadMappingTable(enterpriseId);
 
@@ -52,7 +53,7 @@ public class HycSyncOrchestrator {
         results.put("fullSync", fullSync);
         Map<String, HycSyncSummary> summaries = new LinkedHashMap<>();
 
-        if (shouldRun(scope, HycSyncScope.GOODS) && (scope == HycSyncScope.GOODS || Boolean.TRUE.equals(config.getSyncGoods()))) {
+        if (shouldExecute(config, scope, HycSyncScope.GOODS, config.getSyncGoods())) {
             Date startedAt = new Date();
             String since = fullSync ? null : formatSince(config.getLastGoodsSyncAt());
             HycSyncSummary summary = masterDataSyncService.syncGoods(enterpriseId, spec, mappingTable, since);
@@ -61,7 +62,7 @@ public class HycSyncOrchestrator {
             }
             summaries.put(HycBizType.GOODS.name(), summary);
         }
-        if (shouldRun(scope, HycSyncScope.SUPPLIER) && (scope == HycSyncScope.SUPPLIER || Boolean.TRUE.equals(config.getSyncSupplier()))) {
+        if (shouldExecute(config, scope, HycSyncScope.SUPPLIER, config.getSyncSupplier())) {
             Date startedAt = new Date();
             String since = fullSync ? null : formatSince(config.getLastSupplierSyncAt());
             HycSyncSummary summary = masterDataSyncService.syncSuppliers(enterpriseId, spec, mappingTable, since);
@@ -70,7 +71,7 @@ public class HycSyncOrchestrator {
             }
             summaries.put(HycBizType.SUPPLIER.name(), summary);
         }
-        if (shouldRun(scope, HycSyncScope.WAREHOUSE) && (scope == HycSyncScope.WAREHOUSE || Boolean.TRUE.equals(config.getSyncWarehouse()))) {
+        if (shouldExecute(config, scope, HycSyncScope.WAREHOUSE, config.getSyncWarehouse())) {
             Date startedAt = new Date();
             String since = fullSync ? null : formatSince(config.getLastWarehouseSyncAt());
             HycSyncSummary summary = masterDataSyncService.syncWarehouses(enterpriseId, spec, mappingTable, since);
@@ -79,7 +80,7 @@ public class HycSyncOrchestrator {
             }
             summaries.put(HycBizType.WAREHOUSE.name(), summary);
         }
-        if (shouldRun(scope, HycSyncScope.CUSTOMER) && (scope == HycSyncScope.CUSTOMER || Boolean.TRUE.equals(config.getSyncCustomer()))) {
+        if (shouldExecute(config, scope, HycSyncScope.CUSTOMER, config.getSyncCustomer())) {
             Date startedAt = new Date();
             String since = fullSync ? null : formatSince(config.getLastCustomerSyncAt());
             HycSyncSummary summary = masterDataSyncService.syncCustomers(enterpriseId, spec, mappingTable, since);
@@ -88,16 +89,16 @@ public class HycSyncOrchestrator {
             }
             summaries.put(HycBizType.CUSTOMER.name(), summary);
         }
-        if (shouldRun(scope, HycSyncScope.SALE_ORDER) && (scope == HycSyncScope.SALE_ORDER || Boolean.TRUE.equals(config.getSyncSaleOrder()))) {
+        if (shouldExecute(config, scope, HycSyncScope.SALE_ORDER, config.getSyncSaleOrder())) {
             Date startedAt = new Date();
             String since = fullSync ? null : formatSince(config.getLastOrderSyncAt());
-            HycSyncSummary summary = saleOrderSyncService.syncSaleOrders(enterpriseId, spec, mappingTable, since);
+            HycSyncSummary summary = saleOrderSyncService.syncSaleOrders(enterpriseId, spec, mappingTable, since, fullSync);
             if (summary.failed() == 0) {
                 configService.touchLastSyncAt(enterpriseId, HycBizType.SALE_ORDER, startedAt);
             }
             summaries.put(HycBizType.SALE_ORDER.name(), summary);
         }
-        if (shouldRun(scope, HycSyncScope.SALE_OUTBOUND) && (scope == HycSyncScope.SALE_OUTBOUND || Boolean.TRUE.equals(config.getSyncSaleOutbound()))) {
+        if (shouldExecute(config, scope, HycSyncScope.SALE_OUTBOUND, config.getSyncSaleOutbound())) {
             Date startedAt = new Date();
             HycSyncSummary summary = outboundWritebackService.syncOutboundWritebacks(enterpriseId, spec, mappingTable);
             if (summary.failed() == 0) {
@@ -140,7 +141,13 @@ public class HycSyncOrchestrator {
             externalKey = rawExternalKey.trim();
         }
 
+        // Same switch gate as trigger(): enforced before any credential is
+        // decrypted and before HYC is contacted, for both the logId and the
+        // explicit bizType+externalKey forms.
         HycSyncConfig config = configService.requireConfigEntity(enterpriseId);
+        requireGlobalSwitch(config);
+        requireDomainSwitch(config, bizType);
+
         HycConnectionSpec spec = configService.toConnectionSpec(config);
         HycMappingTable mappingTable = configService.loadMappingTable(enterpriseId);
         HycClient client = clientRouter.route(spec.adapterMode());
@@ -185,7 +192,9 @@ public class HycSyncOrchestrator {
                         .filter(r -> externalKey.equals(r.orderCode()))
                         .findFirst()
                         .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Sale order not found in HYC: " + externalKey));
-                HycSyncStatus result = saleOrderSyncService.syncSingleSaleOrder(enterpriseId, rec, mappingTable);
+                // An explicit retry is a user request to refresh this order:
+                // unlocked orders are rewritten even when the payload is unchanged.
+                HycSyncStatus result = saleOrderSyncService.syncSingleSaleOrder(enterpriseId, rec, mappingTable, true);
                 ok = result == HycSyncStatus.SUCCESS;
                 status = result.name();
             }
@@ -205,6 +214,42 @@ public class HycSyncOrchestrator {
         return out;
     }
 
+    /** Global switch, shared by trigger() and retry(). */
+    private void requireGlobalSwitch(HycSyncConfig config) {
+        if (!Boolean.TRUE.equals(config.getEnabled())) {
+            throw new HycSyncException(
+                    "SYNC_DISABLED",
+                    "HYC sync is disabled for enterpriseId=" + config.getEnterpriseId()
+            );
+        }
+    }
+
+    private boolean domainSwitchOf(HycSyncConfig config, HycSyncScope target) {
+        return switch (target) {
+            case GOODS -> Boolean.TRUE.equals(config.getSyncGoods());
+            case SUPPLIER -> Boolean.TRUE.equals(config.getSyncSupplier());
+            case WAREHOUSE -> Boolean.TRUE.equals(config.getSyncWarehouse());
+            case CUSTOMER -> Boolean.TRUE.equals(config.getSyncCustomer());
+            case SALE_ORDER -> Boolean.TRUE.equals(config.getSyncSaleOrder());
+            case SALE_OUTBOUND -> Boolean.TRUE.equals(config.getSyncSaleOutbound());
+            default -> true;
+        };
+    }
+
+    /**
+     * Per-domain switch for a retry. A retry always targets one business type,
+     * so a disabled domain is rejected rather than silently skipped.
+     */
+    private void requireDomainSwitch(HycSyncConfig config, HycBizType bizType) {
+        HycSyncScope target = HycSyncScope.valueOf(bizType.name());
+        if (!domainSwitchOf(config, target)) {
+            throw new HycSyncException(
+                    "SYNC_SCOPE_DISABLED",
+                    "HYC sync scope " + target.name() + " is disabled for enterpriseId=" + config.getEnterpriseId()
+            );
+        }
+    }
+
     private boolean shouldRun(HycSyncScope requested, HycSyncScope target) {
         if (requested == HycSyncScope.ALL) {
             return true;
@@ -216,6 +261,28 @@ public class HycSyncOrchestrator {
                     || target == HycSyncScope.CUSTOMER;
         }
         return requested == target;
+    }
+
+    /**
+     * A domain runs only when the requested scope covers it AND its per-domain
+     * switch is enabled. An explicitly requested single scope whose switch is
+     * off is rejected instead of being silently skipped; ALL/MASTER just skip
+     * the disabled domains.
+     */
+    private boolean shouldExecute(HycSyncConfig config, HycSyncScope scope, HycSyncScope target, Boolean domainSwitch) {
+        if (!shouldRun(scope, target)) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(domainSwitch)) {
+            return true;
+        }
+        if (scope == target) {
+            throw new HycSyncException(
+                    "SYNC_SCOPE_DISABLED",
+                    "HYC sync scope " + target.name() + " is disabled for enterpriseId=" + config.getEnterpriseId()
+            );
+        }
+        return false;
     }
 
     private String formatSince(Date lastSyncAt) {

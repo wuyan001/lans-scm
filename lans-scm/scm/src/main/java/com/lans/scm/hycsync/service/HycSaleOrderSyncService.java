@@ -46,11 +46,17 @@ public class HycSaleOrderSyncService {
     }
 
     public HycSyncSummary syncSaleOrders(int enterpriseId, HycConnectionSpec spec, HycMappingTable table, String modifiedSince) {
+        return syncSaleOrders(enterpriseId, spec, table, modifiedSince, false);
+    }
+
+    public HycSyncSummary syncSaleOrders(
+            int enterpriseId, HycConnectionSpec spec, HycMappingTable table, String modifiedSince, boolean fullSync
+    ) {
         HycClient client = clientRouter.route(spec.adapterMode());
         List<HycSaleOrderRecord> records = masterDataSyncService.fetchAllPages(spec, modifiedSince, client::fetchSaleOrders);
         HycSyncSummary summary = HycSyncSummary.empty();
         for (HycSaleOrderRecord record : records) {
-            HycSyncStatus status = syncSingleSaleOrder(enterpriseId, record, table);
+            HycSyncStatus status = syncSingleSaleOrder(enterpriseId, record, table, fullSync);
             if (status == HycSyncStatus.SUCCESS) {
                 summary = summary.plusSynced();
             } else if (status == HycSyncStatus.SKIPPED) {
@@ -63,6 +69,17 @@ public class HycSaleOrderSyncService {
     }
 
     public HycSyncStatus syncSingleSaleOrder(int enterpriseId, HycSaleOrderRecord record, HycMappingTable table) {
+        return syncSingleSaleOrder(enterpriseId, record, table, false);
+    }
+
+    /**
+     * @param forceRefresh when true, an existing unlocked order is rewritten
+     *                     even if its effective content hash is unchanged
+     *                     (explicit full sync or manual retry)
+     */
+    public HycSyncStatus syncSingleSaleOrder(
+            int enterpriseId, HycSaleOrderRecord record, HycMappingTable table, boolean forceRefresh
+    ) {
         long start = System.currentTimeMillis();
         String key = record.orderCode();
         String hash = auditService.payloadHash(record);
@@ -84,18 +101,18 @@ public class HycSaleOrderSyncService {
         try {
             Customer customer = customerService.getOne(new LambdaQueryWrapper<Customer>()
                     .eq(Customer::getEnterpriseId, enterpriseId)
-                    .eq(Customer::getCode, record.customerCode())
+                    .eq(Customer::getHycCode, record.customerCode())
                     .last("LIMIT 1"), false);
             if (customer == null) {
-                throw new HycSyncException("MISSING_CUSTOMER", "Customer not found for code=" + record.customerCode());
+                throw new HycSyncException("MISSING_CUSTOMER", "Customer not found for hycCode=" + record.customerCode());
             }
 
             Inventory warehouse = inventoryService.getOne(new LambdaQueryWrapper<Inventory>()
                     .eq(Inventory::getEnterpriseId, enterpriseId)
-                    .eq(Inventory::getCode, record.warehouseCode())
+                    .eq(Inventory::getHycCode, record.warehouseCode())
                     .last("LIMIT 1"), false);
             if (warehouse == null) {
-                throw new HycSyncException("MISSING_WAREHOUSE", "Warehouse not found for code=" + record.warehouseCode());
+                throw new HycSyncException("MISSING_WAREHOUSE", "Warehouse not found for hycCode=" + record.warehouseCode());
             }
 
             Map<String, GoodsRef> goodsByCode = new LinkedHashMap<>();
@@ -105,10 +122,10 @@ public class HycSaleOrderSyncService {
                 }
                 Goods goods = goodsService.getOne(new LambdaQueryWrapper<Goods>()
                         .eq(Goods::getEnterpriseId, enterpriseId)
-                        .eq(Goods::getCode, detail.inventoryCode())
+                        .eq(Goods::getHycCode, detail.inventoryCode())
                         .last("LIMIT 1"), false);
                 if (goods == null) {
-                    throw new HycSyncException("MISSING_GOODS", "Goods not found for code=" + detail.inventoryCode());
+                    throw new HycSyncException("MISSING_GOODS", "Goods not found for hycCode=" + detail.inventoryCode());
                 }
                 goodsByCode.put(detail.inventoryCode(), new GoodsRef(
                         goods.getId(),
@@ -140,7 +157,7 @@ public class HycSaleOrderSyncService {
 
             MappedSaleOrder mapped = HycDomainMapper.mapSaleOrder(record, customerRef, warehouseRef, goodsByCode, table);
             HycSaleOrderPersistenceService.PersistOutcome outcome =
-                    persistenceService.upsertOrderAndItems(enterpriseId, mapped, hash);
+                    persistenceService.upsertOrderAndItems(enterpriseId, mapped, hash, forceRefresh);
             if (outcome.status() == HycSyncStatus.SKIPPED) {
                 auditService.recordLog(
                         enterpriseId, HycBizType.SALE_ORDER, HycSyncDirection.HYC_TO_LANS, key,

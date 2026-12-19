@@ -7,6 +7,7 @@ import java.util.Date;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.lans.scm.common.SupplierType;
 import lombok.Data;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -31,6 +32,13 @@ public class Supplier implements Serializable {
     private String supplierName;
     @TableField(value = "code")
     private String code;
+
+    /**
+     * HYC外部业务编码
+     */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @TableField(value = "hycCode")
+    private String hycCode;
 
     /**
      * 地址

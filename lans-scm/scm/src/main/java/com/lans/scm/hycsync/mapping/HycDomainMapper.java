@@ -3,6 +3,7 @@ package com.lans.scm.hycsync.mapping;
 import com.lans.scm.common.MaterialTypes;
 import com.lans.scm.common.OrderExecuteState;
 import com.lans.scm.common.SaleTypes;
+import com.lans.scm.hycsync.exception.HycBoundaryException;
 import com.lans.scm.hycsync.exception.HycSyncException;
 import com.lans.scm.hycsync.mapping.MappedModels.*;
 import com.lans.scm.hycsync.model.*;
@@ -27,12 +28,14 @@ public final class HycDomainMapper {
                             "UNMAPPED_GOODS_USAGE",
                             "No GOODS_USAGE mapping for HYC usage: " + usage
                     ));
+            // A mapping target may be a comma-separated list ("3,4"); every
+            // segment is flattened into the goods material types.
             try {
-                typeCodes.add(Integer.parseInt(mapped));
-            } catch (NumberFormatException ex) {
+                typeCodes.addAll(HycCodeMappings.parseCodes(HycMappingType.GOODS_USAGE, mapped));
+            } catch (HycBoundaryException ex) {
                 throw new HycSyncException(
                         "INVALID_GOODS_USAGE_MAPPING",
-                        "GOODS_USAGE mapping value must be numeric, got: " + mapped,
+                        "GOODS_USAGE mapping value must be material-type codes, got: " + mapped,
                         ex
                 );
             }
@@ -65,11 +68,11 @@ public final class HycDomainMapper {
                 ));
         int supplierType;
         try {
-            supplierType = Integer.parseInt(mappedType);
-        } catch (NumberFormatException ex) {
+            supplierType = HycCodeMappings.parseSingleCode(HycMappingType.SUPPLIER_CLASS, mappedType);
+        } catch (HycBoundaryException ex) {
             throw new HycSyncException(
                     "INVALID_SUPPLIER_CLASS_MAPPING",
-                    "SUPPLIER_CLASS mapping value must be numeric, got: " + mappedType,
+                    "SUPPLIER_CLASS mapping value must be a supplier type code, got: " + mappedType,
                     ex
             );
         }
@@ -127,7 +130,10 @@ public final class HycDomainMapper {
             Map<String, GoodsRef> goodsByCode,
             HycMappingTable table
     ) {
-        LocalDate deliveryDate = record.deliveryDate() != null ? record.deliveryDate() : record.orderDate();
+        // Null semantics: a missing upstream deliveryDate means "not promised",
+        // so it is kept null and clears any previously imported value. It is
+        // never replaced by the order date.
+        LocalDate deliveryDate = record.deliveryDate();
         TreeSet<Integer> orderMaterialTypeCodes = new TreeSet<>();
         BigDecimal countCcp = BigDecimal.ZERO;
         BigDecimal countBcp = BigDecimal.ZERO;
@@ -229,7 +235,9 @@ public final class HycDomainMapper {
                 .map(line -> new HycSaleOutboundDetailPushRequest(
                         line.inventoryCode(),
                         line.warehouseCode(),
-                        table.resolveUnit(line.unitName()),
+                        // Outbound goes LANS -> HYC, so the unit is resolved with
+                        // the reverse (LANS name -> HYC name) resolver.
+                        table.resolveOutboundUnit(line.unitName()),
                         line.quantity(),
                         line.unitPrice(),
                         line.amount()

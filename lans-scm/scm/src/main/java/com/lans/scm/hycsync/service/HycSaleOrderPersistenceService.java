@@ -1,15 +1,23 @@
 package com.lans.scm.hycsync.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.lans.scm.bean.Dept;
+import com.lans.scm.bean.Inventory;
 import com.lans.scm.bean.OrderItemSale;
 import com.lans.scm.bean.OrdersSale;
+import com.lans.scm.bean.OrdersSaleOutinv;
 import com.lans.scm.common.OrderExecuteState;
 import com.lans.scm.hycsync.entity.HycSyncIdempotency;
+import com.lans.scm.hycsync.exception.HycSyncException;
 import com.lans.scm.hycsync.mapping.MappedModels.MappedSaleOrder;
 import com.lans.scm.hycsync.mapping.MappedModels.MappedSaleOrderItem;
 import com.lans.scm.hycsync.model.HycBizType;
 import com.lans.scm.hycsync.model.HycSyncStatus;
+import com.lans.scm.service.DeptService;
+import com.lans.scm.service.InventoryService;
 import com.lans.scm.service.OrderItemSaleService;
+import com.lans.scm.service.OrdersSaleOutinvService;
 import com.lans.scm.service.OrdersSaleService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +36,9 @@ public class HycSaleOrderPersistenceService {
     private final OrdersSaleService ordersSaleService;
     private final OrderItemSaleService orderItemSaleService;
     private final HycSyncAuditService auditService;
+    private final OrdersSaleOutinvService ordersSaleOutinvService;
+    private final InventoryService inventoryService;
+    private final DeptService deptService;
 
     public record PersistOutcome(HycSyncStatus status, OrdersSale order, String reason) {
     }
@@ -35,18 +46,53 @@ public class HycSaleOrderPersistenceService {
     public HycSaleOrderPersistenceService(
             OrdersSaleService ordersSaleService,
             OrderItemSaleService orderItemSaleService,
-            HycSyncAuditService auditService
+            HycSyncAuditService auditService,
+            OrdersSaleOutinvService ordersSaleOutinvService,
+            InventoryService inventoryService,
+            DeptService deptService
     ) {
         this.ordersSaleService = ordersSaleService;
         this.orderItemSaleService = orderItemSaleService;
         this.auditService = auditService;
+        this.ordersSaleOutinvService = ordersSaleOutinvService;
+        this.inventoryService = inventoryService;
+        this.deptService = deptService;
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    /**
+     * Bumped whenever mapping or persistence semantics change. It is part of the
+     * effective content hash, so orders imported by an older revision are
+     * refreshed by the next sync even when the upstream payload did not change.
+     */
+    static final int MAPPING_REVISION = 2;
+
+    private record OrderFingerprint(
+            int mappingRevision,
+            String payloadHash,
+            Integer mdId,
+            String mdName,
+            MappedSaleOrder mapped
+    ) {
+    }
+
     public PersistOutcome upsertOrderAndItems(
             int enterpriseId,
             MappedSaleOrder mapped,
             String payloadHash
+    ) {
+        return upsertOrderAndItems(enterpriseId, mapped, payloadHash, false);
+    }
+
+    /**
+     * @param forceRefresh when true, an existing unlocked order is rewritten
+     *                     even when its effective content hash is unchanged
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public PersistOutcome upsertOrderAndItems(
+            int enterpriseId,
+            MappedSaleOrder mapped,
+            String payloadHash,
+            boolean forceRefresh
     ) {
         OrdersSale existing = lockExistingOrder(enterpriseId, mapped.hycOrderCode());
         List<OrderItemSale> lockedExistingItems = List.of();
@@ -55,6 +101,8 @@ public class HycSaleOrderPersistenceService {
                     .eq(OrderItemSale::getOrderId, existing.getId())
                     .orderByAsc(OrderItemSale::getId)
                     .last("FOR UPDATE"));
+            // The downstream lock is checked before anything else: a locked
+            // order is never rewritten, whatever changed upstream or in the mapping.
             if (isDownstreamLocked(existing, lockedExistingItems)) {
                 return new PersistOutcome(
                         HycSyncStatus.SKIPPED,
@@ -62,13 +110,27 @@ public class HycSaleOrderPersistenceService {
                         "DOWNSTREAM_LOCKED: orderId=" + existing.getId()
                 );
             }
+        }
+
+        // The department is resolved (and validated) before the unchanged check
+        // so that it is part of the effective content hash.
+        DeptRef deptRef = resolveDeptRef(enterpriseId, mapped.warehouseId());
+        // The hash covers the effective mapped result and the resolved
+        // department, not only the raw upstream payload: a mapping correction,
+        // a warehouse/department change or a mapper revision refreshes the
+        // order even when HYC returns the same record.
+        String effectiveHash = payloadHash == null ? null
+                : auditService.payloadHash(new OrderFingerprint(
+                        MAPPING_REVISION, payloadHash, deptRef.deptId(), deptRef.deptName(), mapped));
+
+        if (existing != null && !forceRefresh) {
             HycSyncIdempotency existingIdem = auditService
                     .findIdempotency(enterpriseId, HycBizType.SALE_ORDER, mapped.hycOrderCode())
                     .orElse(null);
             if (existingIdem != null
                     && HycSyncStatus.SUCCESS.name().equals(existingIdem.getStatus())
-                    && payloadHash != null
-                    && payloadHash.equals(existingIdem.getPayloadHash())) {
+                    && effectiveHash != null
+                    && effectiveHash.equals(existingIdem.getPayloadHash())) {
                 return new PersistOutcome(HycSyncStatus.SUCCESS, existing, "UNCHANGED");
             }
         }
@@ -101,35 +163,107 @@ public class HycSaleOrderPersistenceService {
             order.setReturnCount(BigDecimal.ZERO);
         }
 
+        order.setMdId(deptRef.deptId());
+        order.setMdName(deptRef.deptName());
+        Date orderDate = toOrderDateTimestamp(mapped.orderDate());
+
         if (existing == null) {
             ordersSaleService.save(order);
+            // MyBatisPlugsFieldConfig.insertFill unconditionally overwrites createTime with
+            // new Date() on insert, so the real orderDate must be written back explicitly.
+            if (mapped.orderDate() != null) {
+                ordersSaleService.update(new LambdaUpdateWrapper<OrdersSale>()
+                        .eq(OrdersSale::getId, order.getId())
+                        .eq(OrdersSale::getEnterpriseId, enterpriseId)
+                        .set(OrdersSale::getCreateTime, orderDate));
+            }
             List<OrderItemSale> toInsert = new ArrayList<>(mapped.items().size());
             for (MappedSaleOrderItem line : mapped.items()) {
-                toInsert.add(populateItem(new OrderItemSale(), order.getId(), enterpriseId, mapped, line));
+                toInsert.add(populateItem(new OrderItemSale(), order.getId(), enterpriseId, mapped, line, deptRef.deptId()));
             }
             orderItemSaleService.saveBatch(toInsert);
+            if (orderDate != null) {
+                order.setCreateTime(orderDate);
+            }
         } else {
             ordersSaleService.updateById(order);
-            syncItemsInPlace(order.getId(), enterpriseId, mapped, lockedExistingItems);
+            // updateById skips null fields, so upstream-cleared deliveryDate/ps would keep
+            // their old values in the database; write them explicitly instead.
+            LambdaUpdateWrapper<OrdersSale> headUpdate = new LambdaUpdateWrapper<OrdersSale>()
+                    .eq(OrdersSale::getId, order.getId())
+                    .eq(OrdersSale::getEnterpriseId, enterpriseId)
+                    .set(OrdersSale::getDeliveryDate, toDate(mapped.deliveryDate()))
+                    .set(OrdersSale::getPs, mapped.ps())
+                    .set(OrdersSale::getMdId, deptRef.deptId())
+                    .set(OrdersSale::getMdName, deptRef.deptName());
+            if (mapped.orderDate() != null) {
+                headUpdate.set(OrdersSale::getCreateTime, orderDate);
+            }
+            ordersSaleService.update(headUpdate);
+            if (orderDate != null) {
+                order.setCreateTime(orderDate);
+            }
+            syncItemsInPlace(order.getId(), enterpriseId, mapped, lockedExistingItems, deptRef.deptId());
         }
 
         auditService.upsertIdempotency(
                 enterpriseId, HycBizType.SALE_ORDER, mapped.hycOrderCode(),
-                order.getId(), mapped.hycOrderCode(), payloadHash,
+                order.getId(), mapped.hycOrderCode(), effectiveHash,
                 HycSyncStatus.SUCCESS, null, false
         );
         return new PersistOutcome(HycSyncStatus.SUCCESS, order, null);
+    }
+
+    private record DeptRef(Integer deptId, String deptName) {
+    }
+
+    /**
+     * Resolves the department of the order's warehouse. The department must
+     * exist, belong to the same tenant as the order and not be deleted; anything
+     * else is rejected before the order is persisted, so an order can never
+     * reference another tenant's organization or keep a dangling department.
+     */
+    private DeptRef resolveDeptRef(int enterpriseId, Integer warehouseId) {
+        if (warehouseId == null) {
+            return new DeptRef(null, null);
+        }
+        Inventory warehouse = inventoryService.getById(warehouseId);
+        if (warehouse == null || !Integer.valueOf(enterpriseId).equals(warehouse.getEnterpriseId())) {
+            throw new HycSyncException(
+                    "INVALID_WAREHOUSE_DEPT",
+                    "Warehouse not found for warehouseId=" + warehouseId + " in enterpriseId=" + enterpriseId
+            );
+        }
+        Integer deptId = warehouse.getDeptId();
+        if (deptId == null || deptId <= 0) {
+            throw new HycSyncException(
+                    "INVALID_WAREHOUSE_DEPT",
+                    "Warehouse id=" + warehouseId + " has no department (deptId=" + deptId + ")"
+            );
+        }
+        Dept dept = deptService.getById(deptId);
+        if (dept == null || !Integer.valueOf(enterpriseId).equals(dept.getEnterpriseId()) || dept.getDeleteStatus() != 0) {
+            throw new HycSyncException(
+                    "INVALID_WAREHOUSE_DEPT",
+                    "Warehouse id=" + warehouseId + " references deptId=" + deptId
+                            + " which is missing, deleted, or belongs to another tenant (enterpriseId=" + enterpriseId + ")"
+            );
+        }
+        return new DeptRef(deptId, dept.getDeptName());
     }
 
     private void syncItemsInPlace(
             Long orderId,
             int enterpriseId,
             MappedSaleOrder mapped,
-            List<OrderItemSale> existingItems
+            List<OrderItemSale> existingItems,
+            Integer deptId
     ) {
         List<OrderItemSale> remaining = new ArrayList<>(existingItems);
         List<OrderItemSale> toUpdate = new ArrayList<>();
         List<OrderItemSale> toInsert = new ArrayList<>();
+        List<OrderItemSale> matchedItems = new ArrayList<>();
+        List<MappedSaleOrderItem> matchedLines = new ArrayList<>();
 
         for (MappedSaleOrderItem line : mapped.items()) {
             OrderItemSale matched = null;
@@ -140,14 +274,28 @@ public class HycSaleOrderPersistenceService {
                 }
             }
             if (matched != null) {
-                populateItem(matched, orderId, enterpriseId, mapped, line);
+                populateItem(matched, orderId, enterpriseId, mapped, line, deptId);
                 toUpdate.add(matched);
+                matchedItems.add(matched);
+                matchedLines.add(line);
             } else {
-                toInsert.add(populateItem(new OrderItemSale(), orderId, enterpriseId, mapped, line));
+                toInsert.add(populateItem(new OrderItemSale(), orderId, enterpriseId, mapped, line, deptId));
             }
         }
         if (!toUpdate.isEmpty()) {
             orderItemSaleService.updateBatchById(toUpdate);
+            // updateById/updateBatchById skip null fields, so an upstream-cleared
+            // value (deliveryDate, purchaseState, processState) would keep its
+            // old value; write those nullable fields explicitly, null included.
+            for (int i = 0; i < matchedItems.size(); i++) {
+                MappedSaleOrderItem line = matchedLines.get(i);
+                orderItemSaleService.update(new LambdaUpdateWrapper<OrderItemSale>()
+                        .eq(OrderItemSale::getId, matchedItems.get(i).getId())
+                        .eq(OrderItemSale::getOrderId, orderId)
+                        .set(OrderItemSale::getDeliveryDate, toDate(line.deliveryDate()))
+                        .set(OrderItemSale::getPurchaseState, line.purchaseState())
+                        .set(OrderItemSale::getProcessState, line.processState()));
+            }
         }
         if (!toInsert.isEmpty()) {
             orderItemSaleService.saveBatch(toInsert);
@@ -163,7 +311,8 @@ public class HycSaleOrderPersistenceService {
             Long orderId,
             int enterpriseId,
             MappedSaleOrder mapped,
-            MappedSaleOrderItem line
+            MappedSaleOrderItem line,
+            Integer deptId
     ) {
         item.setOrderId(orderId);
         item.setEnterpriseId(enterpriseId);
@@ -187,6 +336,7 @@ public class HycSaleOrderPersistenceService {
         item.setProcessState(line.processState());
         item.setOutInvTotalCount(line.outInvTotalCount());
         item.setOutInvClosed(line.outInvClosed());
+        item.setMdId(deptId);
         if (item.getReturnCount() == null) {
             item.setReturnCount(BigDecimal.ZERO);
         }
@@ -217,6 +367,17 @@ public class HycSaleOrderPersistenceService {
             if (item.getOutInvTotalCount() != null && item.getOutInvTotalCount().compareTo(BigDecimal.ZERO) > 0) {
                 return true;
             }
+            if (item.getInventoryZyIds() != null && !item.getInventoryZyIds().isBlank()) {
+                // Inventory pre-allocation is held on the line, so its ID must not be reused.
+                return true;
+            }
+        }
+        long outinvCount = ordersSaleOutinvService.count(new LambdaQueryWrapper<OrdersSaleOutinv>()
+                .eq(OrdersSaleOutinv::getEnterpriseId, order.getEnterpriseId())
+                .eq(OrdersSaleOutinv::getOrderSaleId, order.getId()));
+        if (outinvCount > 0) {
+            // An outbound bill already exists, even when outInvTotalCount is still zero.
+            return true;
         }
         return false;
     }
@@ -226,5 +387,20 @@ public class HycSaleOrderPersistenceService {
             return null;
         }
         return Date.from(localDate.atStartOfDay(ZONE_CN).toInstant());
+    }
+
+    /**
+     * Timestamp stored in {@code orders_sale.createTime} for an imported order
+     * date. The existing LANS sales list queries a closed interval
+     * {@code [startDate, endDate + 1 day]} on createTime, so an order placed at
+     * 00:00:00 would leak into the previous day's list. Noon (Asia/Shanghai)
+     * keeps the order inside its own calendar day for that interval while still
+     * reporting the correct order date.
+     */
+    private Date toOrderDateTimestamp(LocalDate orderDate) {
+        if (orderDate == null) {
+            return null;
+        }
+        return Date.from(orderDate.atTime(12, 0).atZone(ZONE_CN).toInstant());
     }
 }
