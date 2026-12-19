@@ -174,6 +174,19 @@ const MAPPING_TYPE_LABEL_MAP: Record<string, string> = {
   ORDER_STATUS: "订单状态"
 };
 
+// Valid LANS target values per mapping type; these mirror the backend validator.
+const MAPPING_VALUE_PLACEHOLDER_MAP: Record<string, string> = {
+  GOODS_USAGE: "物料类型编码，可逗号组合，例如: 3 或 3,4（1 自加工 2 外加工 3 销售 4 采购 5 配件 6 分割品）",
+  SUPPLIER_CLASS: "供应商类型编码，只能填一个: 1 普通供应商 / 2 配送中心 / 3 采购中心 / 99 临时供应商",
+  WAREHOUSE_CLASS: "例如: 加工中心(门店) / 配送中心",
+  UNIT: "LANS 计量单位名称，例如: kg / 箱",
+  ORDER_STATUS: "只能填: ELIGIBLE（参与同步）或 INELIGIBLE（不同步）"
+};
+
+export function getMappingValuePlaceholder(mappingType?: string): string {
+  return MAPPING_VALUE_PLACEHOLDER_MAP[mappingType ?? ""] ?? "请输入 LANS 目标值";
+}
+
 const SYNC_TYPE_LABEL_MAP: Record<string, string> = {
   ALL: "全量同步",
   MASTER: "主数据",
@@ -657,6 +670,9 @@ export function useHycSync() {
         remark: row.remark ?? ""
       });
       message(nextEnabled ? "已启用该映射规则" : "已停用该映射规则", { type: "success" });
+      // Enabling a default row clears the other defaults of the same mapping
+      // type on the server; reload so the sibling rows show that state.
+      await loadMappings();
     } catch {
       row.enabled = previous;
     }

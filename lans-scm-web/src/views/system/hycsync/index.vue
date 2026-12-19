@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import type { FormInstance } from "element-plus";
 import {
   ADAPTER_MODE_OPTIONS,
@@ -12,6 +12,7 @@ import {
   getDirectionLabel,
   getLogStatusMeta,
   getMappingTypeLabel,
+  getMappingValuePlaceholder,
   getSyncTypeLabel,
   useHycSync
 } from "./hook";
@@ -69,6 +70,8 @@ const {
   reconcileDescription,
   runReconcile
 } = useHycSync();
+
+const lansValuePlaceholder = computed(() => getMappingValuePlaceholder(mappingForm.mappingType));
 </script>
 
 <template>
@@ -597,7 +600,7 @@ const {
           <el-input v-model="mappingForm.hycKey" placeholder="例如: 销售 / 成品仓 / AUDITED" clearable />
         </el-form-item>
         <el-form-item label="LANS 目标值" prop="lansValue">
-          <el-input v-model="mappingForm.lansValue" placeholder="例如: 3 / 4 / SYNC" clearable />
+          <el-input v-model="mappingForm.lansValue" :placeholder="lansValuePlaceholder" clearable />
         </el-form-item>
         <el-form-item label="LANS 展示名称" prop="lansLabel">
           <el-input v-model="mappingForm.lansLabel" placeholder="可选，便于人工核对" clearable />
