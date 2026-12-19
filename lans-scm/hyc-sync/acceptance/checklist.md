@@ -23,6 +23,15 @@
 - [ ] Synced sales order completes real LANS downstream MRP generation and sales outbound creation (`POST /sale/mrp/generateMrpOrder` and `POST /sale/mrp/generateInvOutOrder`).
 - [ ] Outbound write-back pushes the completed outbound to WireMock with LANS outbound code idempotency and does not double-push on re-run.
 - [ ] `GET /hyc/reconcile` returns `balanced: true` with zero missing records and zero field mismatches.
+- [ ] A simulated (FAKE) outbound write-back keeps its own `FAKE:` idempotency namespace: it never reaches HYC, is never reported as written back, and a later REAL run still pushes the outbound exactly once.
+- [ ] A native warehouse that already owns the HYC warehouse code does not break warehouse sync (a collision-free local `code` is allocated and kept; `hycCode` always stores the HYC code).
+- [ ] A logically deleted goods/supplier row is revived by a re-sync instead of failing on the unique `(enterpriseId, hycCode)` key.
+- [ ] `GOODS_USAGE` targets are real `MaterialTypes` codes (comma-separated allowed) and `SUPPLIER_CLASS` targets are exactly one `SupplierType` code; validator and mapper share one parser.
+- [ ] `POST /hyc/sync/retry` honours the global and per-domain switches (`SYNC_DISABLED`, `SYNC_SCOPE_DISABLED`) before any HYC access.
+- [ ] An unchanged upstream sales order is refreshed when its effective mapping result or warehouse department changes, and by a full sync or an explicit retry; downstream-locked orders are never rewritten.
+- [ ] An order whose warehouse points at a missing, deleted or foreign-tenant department is rejected (`INVALID_WAREHOUSE_DEPT`) and keeps its last persisted values.
+- [ ] An imported order dated D appears in the `/sale/list` query for D only (not for D-1 or D+1).
+- [ ] `03_hyc_external_code_migration.sql` upgrades a database created from the `043e0cf` schema idempotently, backfills `hycCode` from same-tenant SUCCESS idempotency records, reports ambiguous/conflicting associations, and refuses to add unique keys while duplicates exist.
 
 ## 4. Web UI verification
 
