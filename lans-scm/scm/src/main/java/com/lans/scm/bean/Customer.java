@@ -2,6 +2,7 @@ package com.lans.scm.bean;
 
 import com.baomidou.mybatisplus.annotation.*;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.lans.scm.common.CustomerAttr;
 import lombok.Data;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -60,6 +61,13 @@ public class Customer {
     @TableField(value = "code")
     private String code;
 
+    /**
+     * HYC外部业务编码
+     */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @TableField(value = "hycCode")
+    private String hycCode;
+
     @TableField(value = "custTypePath")
     private String custTypePath;
 
@@ -103,6 +111,9 @@ public class Customer {
 
     @TableField(value = "parentId")
     private Integer parentId;
+
+    @TableField("status")
+    private Integer status = 1;
 
 
 

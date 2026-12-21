@@ -49,7 +49,8 @@ public class SaleController {
     @GetMapping("/list")
     public Result list(int currentPage, int pageSize, LocalDate startDate,
                        LocalDate endDate,String custName,String settleCustName,String custTypeName,
-                       String linkman,Long custAreId,Long custAttr,Integer saleType ) {
+                       String linkman,Long custAreId,Long custAttr,Integer saleType,
+                       @RequestParam(required = false) String orderSource ) {
         LocalDate endDate2 = endDate.plusDays(1);//手动增加一天---因为createtime是datetime格式
 
         LambdaQueryWrapper<OrdersSale> wrapper = new LambdaQueryWrapper<OrdersSale>().eq(OrdersSale::getEnterpriseId, LansTools.getEnterPriseId())
@@ -57,6 +58,11 @@ public class SaleController {
 
         LambdaQueryWrapper<OrdersSale> wrapper2 = new LambdaQueryWrapper<OrdersSale>().eq(OrdersSale::getEnterpriseId, LansTools.getEnterPriseId())
                 .between(OrdersSale::getCreateTime, startDate, endDate2);
+
+        if (StrUtil.isNotBlank(orderSource)){
+            wrapper.eq(OrdersSale::getOrderSource, orderSource.trim());
+            wrapper2.eq(OrdersSale::getOrderSource, orderSource.trim());
+        }
 
         if (!StrUtil.isEmptyIfStr(custName)){
             wrapper.like(OrdersSale::getCustomerName,custName);

@@ -179,6 +179,40 @@ export const OrderExecuteState = {
   executed: 2
 };
 
+export const OrderSource = {
+  INTERNAL: "INTERNAL",
+  EXTERNAL: "EXTERNAL",
+  CHANJET_SYNC: "CHANJET_SYNC"
+} as const;
+
+export type OrderSourceValue = (typeof OrderSource)[keyof typeof OrderSource];
+export type OrderSourceTagType = "info" | "warning" | "success";
+
+export const list_order_sources = [
+  {
+    label: "内部",
+    value: OrderSource.INTERNAL
+  },
+  {
+    label: "外部",
+    value: OrderSource.EXTERNAL
+  },
+  {
+    label: "畅捷通同步",
+    value: OrderSource.CHANJET_SYNC
+  }
+];
+
+export const getOrderSourceMeta = (source?: string | null): { label: string; tagType: OrderSourceTagType } => {
+  if (source === OrderSource.EXTERNAL) {
+    return { label: "外部", tagType: "warning" };
+  }
+  if (source === OrderSource.CHANJET_SYNC) {
+    return { label: "畅捷通同步", tagType: "success" };
+  }
+  return { label: "内部", tagType: "info" };
+};
+
 export const list_material_types = [
   {
     label: "自加工",

@@ -1,0 +1,24 @@
+{
+  "code": "200",
+  "message": "success",
+  "data": {
+    "pageIndex": 2,
+    "pageSize": 4,
+    "totalCount": 5,
+    "hasMore": false,
+    "list": [
+      {
+        "inventoryCode": "HYC-G005",
+        "inventoryName": "秘制麻辣底料",
+        "specification": "2kg/桶",
+        "barCode": "6901234560005",
+        "unitName": "桶",
+        "categoryName": "半成品",
+        "usages": ["销售", "采购"],
+        "taxRate": "13",
+        "status": "ENABLED",
+        "updatedAt": "2026-12-18 09:15:00"
+      }
+    ]
+  }
+}

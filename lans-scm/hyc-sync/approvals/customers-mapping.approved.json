@@ -1,0 +1,22 @@
+[
+  {
+    "address" : "上海市徐汇区漕溪北路88号",
+    "code" : "HYC-C001",
+    "customerClass" : "连锁门店",
+    "linkman" : "陈店长",
+    "mobile" : "13700003001",
+    "name" : "蓝海连锁餐饮徐汇店",
+    "ps" : "每日早配",
+    "status" : 1
+  },
+  {
+    "address" : "杭州市余杭区文一西路168号",
+    "code" : "HYC-C002",
+    "customerClass" : "团餐大客户",
+    "linkman" : "林采购",
+    "mobile" : "13700003002",
+    "name" : "星辰团餐供应链客户",
+    "ps" : "月结客户",
+    "status" : 1
+  }
+]

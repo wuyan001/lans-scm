@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import lombok.Data;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * 
@@ -66,6 +67,19 @@ public class Inventory implements Serializable {
      */
     @TableField(value="enterpriseId")
     private int enterpriseId;
+
+    @TableField("code")
+    private String code;
+
+    @TableField("status")
+    private Integer status = 1;
+
+    /**
+     * HYC外部业务编码
+     */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @TableField("hycCode")
+    private String hycCode;
 
     /**
      * 所属门店

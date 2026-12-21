@@ -4,6 +4,7 @@
 /.qoder/
 .qoderignore
 AGENTS.md
+/docs/
 
 # 子仓库 .git 备份目录（本地保留历史，不提交）
 /.git-backup/

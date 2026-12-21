@@ -9,7 +9,7 @@ import { ElMessageBox } from "element-plus";
 import dayjs from "dayjs";
 import { saveAs } from "file-saver";
 import { http_get_array, getList, http_post, http_get } from "@/api/system";
-import { CustomerAttr, list_sale_types, OrderExecuteState } from "@/utils/Common";
+import { CustomerAttr, list_order_sources, list_sale_types, OrderExecuteState } from "@/utils/Common";
 import ExcelJS from "exceljs";
 
 defineOptions({
@@ -360,6 +360,16 @@ const deleteOrder = row => {
               <el-select v-model="form.custAttr" style="width: 160px" size="small" clearable placeholder="请选择">
                 <el-option
                   v-for="item in customerAttrOptions"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value" />
+              </el-select>
+            </el-form-item>
+            <el-form-item prop="orderSource">
+              <span style="width: 60px; font-size: 13px">订单来源:</span>
+              <el-select v-model="form.orderSource" style="width: 160px" size="small" clearable placeholder="请选择">
+                <el-option
+                  v-for="item in list_order_sources"
                   :key="item.value"
                   :label="item.label"
                   :value="item.value" />

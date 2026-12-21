@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.lans.scm.common.GoodsSourceType;
 import com.lans.scm.common.SaleTypes;
 import lombok.Data;
@@ -32,6 +33,13 @@ public class Goods implements Serializable {
      */
     @TableField(value = "code")
     private String code;
+
+    /**
+     * HYC外部业务编码
+     */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @TableField(value = "hycCode")
+    private String hycCode;
 
     /**
      * 简拼

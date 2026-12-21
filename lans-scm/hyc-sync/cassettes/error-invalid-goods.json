@@ -1,0 +1,19 @@
+{
+  "code": "200",
+  "message": "success",
+  "data": {
+    "pageIndex": 1,
+    "pageSize": 50,
+    "totalCount": 1,
+    "hasMore": false,
+    "list": [
+      {
+        "inventoryCode": "",
+        "inventoryName": "缺失编码异常货品",
+        "unitName": "盒",
+        "usages": ["销售"],
+        "status": "ENABLED"
+      }
+    ]
+  }
+}

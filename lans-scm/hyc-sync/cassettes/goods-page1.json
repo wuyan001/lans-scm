@@ -1,0 +1,60 @@
+{
+  "code": "200",
+  "message": "success",
+  "data": {
+    "pageIndex": 1,
+    "pageSize": 4,
+    "totalCount": 5,
+    "hasMore": true,
+    "list": [
+      {
+        "inventoryCode": "HYC-G001",
+        "inventoryName": "招牌卤牛肉礼盒",
+        "specification": "500g/盒",
+        "barCode": "6901234560001",
+        "unitName": "盒",
+        "categoryName": "成品菜",
+        "usages": ["销售", "自制"],
+        "taxRate": "13",
+        "status": "ENABLED",
+        "updatedAt": "2026-12-18 09:00:00"
+      },
+      {
+        "inventoryCode": "HYC-G002",
+        "inventoryName": "冷鲜牛腱子",
+        "specification": "1kg/袋",
+        "barCode": "6901234560002",
+        "unitName": "kg",
+        "categoryName": "生鲜原料",
+        "usages": ["采购"],
+        "taxRate": "9",
+        "status": "ENABLED",
+        "updatedAt": "2026-12-18 09:05:00"
+      },
+      {
+        "inventoryCode": "HYC-G003",
+        "inventoryName": "一次性真空包装袋",
+        "specification": "20x30cm",
+        "barCode": "6901234560003",
+        "unitName": "个",
+        "categoryName": "包材耗材",
+        "usages": ["耗用", "采购"],
+        "taxRate": "13",
+        "status": "ENABLED",
+        "updatedAt": "2026-12-18 09:10:00"
+      },
+      {
+        "inventoryCode": "HYC-G004",
+        "inventoryName": "停产旧款酱料包",
+        "specification": "100g/袋",
+        "barCode": "6901234560004",
+        "unitName": "袋",
+        "categoryName": "调味品",
+        "usages": ["销售"],
+        "taxRate": "13",
+        "status": "DISABLED",
+        "updatedAt": "2026-12-18 09:12:00"
+      }
+    ]
+  }
+}

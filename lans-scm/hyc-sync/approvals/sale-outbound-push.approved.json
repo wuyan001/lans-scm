@@ -1,0 +1,28 @@
+{
+  "billDate" : "2026-12-18",
+  "bookId" : "BOOK-9001",
+  "customerCode" : "HYC-C001",
+  "details" : [
+    {
+      "amount" : 680.00,
+      "inventoryCode" : "HYC-G001",
+      "quantity" : 10,
+      "unitName" : "盒",
+      "unitPrice" : 68.00,
+      "warehouseCode" : "HYC-WH02"
+    },
+    {
+      "amount" : 600.00,
+      "inventoryCode" : "HYC-G005",
+      "quantity" : 5,
+      "unitName" : "桶",
+      "unitPrice" : 120.00,
+      "warehouseCode" : "HYC-WH02"
+    }
+  ],
+  "hycOrderCode" : "HYC-SO-20261218-001",
+  "hycOrderId" : "HYC-ORD-1001",
+  "idempotencyKey" : "IO-20261218100001",
+  "lansOutboundCode" : "IO-20261218100001",
+  "lansSaleOrderCode" : "HYC-SO-20261218-001"
+}

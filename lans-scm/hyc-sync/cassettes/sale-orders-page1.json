@@ -1,0 +1,62 @@
+{
+  "code": "200",
+  "message": "success",
+  "data": {
+    "pageIndex": 1,
+    "pageSize": 50,
+    "totalCount": 2,
+    "hasMore": false,
+    "list": [
+      {
+        "orderId": "HYC-ORD-1001",
+        "orderCode": "HYC-SO-20261218-001",
+        "orderStatus": "AUDITED",
+        "customerCode": "HYC-C001",
+        "warehouseCode": "HYC-WH02",
+        "orderDate": "2026-12-18",
+        "deliveryDate": "2026-12-19",
+        "remark": "好业财标准销售同步单",
+        "updatedAt": "2026-12-18 10:00:00",
+        "details": [
+          {
+            "lineNo": 1,
+            "inventoryCode": "HYC-G001",
+            "unitName": "盒",
+            "quantity": 10,
+            "unitPrice": 68.00,
+            "amount": 680.00
+          },
+          {
+            "lineNo": 2,
+            "inventoryCode": "HYC-G005",
+            "unitName": "桶",
+            "quantity": 5,
+            "unitPrice": 120.00,
+            "amount": 600.00
+          }
+        ]
+      },
+      {
+        "orderId": "HYC-ORD-1002",
+        "orderCode": "HYC-SO-20261218-002",
+        "orderStatus": "DRAFT",
+        "customerCode": "HYC-C002",
+        "warehouseCode": "HYC-WH02",
+        "orderDate": "2026-12-18",
+        "deliveryDate": "2026-12-20",
+        "remark": "草稿订单不应同步",
+        "updatedAt": "2026-12-18 10:05:00",
+        "details": [
+          {
+            "lineNo": 1,
+            "inventoryCode": "HYC-G001",
+            "unitName": "盒",
+            "quantity": 2,
+            "unitPrice": 68.00,
+            "amount": 136.00
+          }
+        ]
+      }
+    ]
+  }
+}

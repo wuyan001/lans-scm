@@ -1,0 +1,22 @@
+[
+  {
+    "code" : "HYC-WH01",
+    "deptType" : 6,
+    "inventoryName" : "中央加工成品仓",
+    "linkman" : "周仓管",
+    "mobile" : "13900002001",
+    "orgName" : "加工中心(门店)",
+    "status" : 1,
+    "warehouseClass" : "加工中心(门店仓库)"
+  },
+  {
+    "code" : "HYC-WH02",
+    "deptType" : 3,
+    "inventoryName" : "总部配送中心总仓",
+    "linkman" : "吴调度",
+    "mobile" : "13900002002",
+    "orgName" : "配送中心",
+    "status" : 1,
+    "warehouseClass" : "配送中心仓库"
+  }
+]
