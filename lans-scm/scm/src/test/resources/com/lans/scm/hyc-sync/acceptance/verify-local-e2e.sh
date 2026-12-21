@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-SCM_DIR="$ROOT_DIR/lans-scm/scm"
-HYC_DIR="$ROOT_DIR/lans-scm/hyc-sync"
+HYC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCM_DIR="${HYC_DIR%/src/test/resources/com/lans/scm/hyc-sync}"
+ROOT_DIR="$(cd "$SCM_DIR/../.." && pwd)"
+CASSETTE_DIR="$SCM_DIR/src/main/resources/com/lans/scm/hyc-sync/cassettes"
 EVIDENCE_OUT="${1:-$ROOT_DIR/.tmp-runtime/hyc-e2e-evidence.json}"
 
 JAVA_HOME="${JAVA_HOME:-/Users/tapp/.local/egg-verify/jdk-17.0.21.1+2/Contents/Home}"
@@ -207,7 +208,7 @@ for _ in $(seq 1 40); do
   sleep 0.3
 done
 
-python3 - "$HYC_DIR/cassettes" "http://127.0.0.1:$WIREMOCK_PORT" <<'PY'
+python3 - "$CASSETTE_DIR" "http://127.0.0.1:$WIREMOCK_PORT" <<'PY'
 import json, pathlib, sys, urllib.request
 
 cassette_dir = pathlib.Path(sys.argv[1])

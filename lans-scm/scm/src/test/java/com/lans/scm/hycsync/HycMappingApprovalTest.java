@@ -169,7 +169,7 @@ class HycMappingApprovalTest {
 
     private void assertMatchesApproval(String baselineName, Object actual) throws IOException {
         String received = normalizeLineEndings(CANONICAL_WRITER.writeValueAsString(actual)).trim() + "\n";
-        String resourcePath = "hyc/approvals/" + baselineName + ".approved.json";
+        String resourcePath = "com/lans/scm/hyc-sync/approvals/" + baselineName + ".approved.json";
         String approved;
         try (InputStream is = getClass().getClassLoader().getResourceAsStream(resourcePath)) {
             if (is == null) {
@@ -194,8 +194,8 @@ class HycMappingApprovalTest {
     }
 
     private String loadCassette(String fileName) throws IOException {
-        try (InputStream is = getClass().getClassLoader().getResourceAsStream("hyc/cassettes/" + fileName)) {
-            assertNotNull(is, "Missing cassette on test classpath: hyc/cassettes/" + fileName);
+        try (InputStream is = getClass().getClassLoader().getResourceAsStream("com/lans/scm/hyc-sync/cassettes/" + fileName)) {
+            assertNotNull(is, "Missing cassette on test classpath: com/lans/scm/hyc-sync/cassettes/" + fileName);
             return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         }
     }

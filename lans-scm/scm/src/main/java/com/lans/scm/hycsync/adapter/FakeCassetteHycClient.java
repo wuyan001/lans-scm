@@ -9,8 +9,6 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,11 +17,7 @@ import java.util.function.Function;
 
 @Component
 public class FakeCassetteHycClient implements HycClient {
-    private static final String CASSETTE_CLASSPATH_PREFIX = "hyc/cassettes/";
-    private static final List<Path> CASSETTE_FALLBACK_DIRS = List.of(
-            Path.of("../hyc-sync/cassettes"),
-            Path.of("lans-scm/hyc-sync/cassettes")
-    );
+    private static final String CASSETTE_CLASSPATH_PREFIX = "com/lans/scm/hyc-sync/cassettes/";
 
     private final HycPayloadParser parser;
     private final ConcurrentHashMap<String, HycSaleOutboundAck> outboundStore = new ConcurrentHashMap<>();
@@ -148,16 +142,6 @@ public class FakeCassetteHycClient implements HycClient {
             }
         } catch (IOException ex) {
             throw new HycSyncException("CASSETTE_READ_ERROR", "Failed to read cassette resource " + resourcePath, ex);
-        }
-        for (Path dir : CASSETTE_FALLBACK_DIRS) {
-            Path candidate = dir.resolve(fileName);
-            if (Files.isRegularFile(candidate)) {
-                try {
-                    return Files.readString(candidate, StandardCharsets.UTF_8);
-                } catch (IOException ex) {
-                    throw new HycSyncException("CASSETTE_READ_ERROR", "Failed to read cassette file " + candidate, ex);
-                }
-            }
         }
         throw new HycSyncException("CASSETTE_NOT_FOUND", "Cassette not found: " + resourcePath);
     }

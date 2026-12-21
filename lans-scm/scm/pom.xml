@@ -121,28 +121,6 @@
     </dependencies>
 
     <build>
-        <resources>
-            <resource>
-                <directory>src/main/resources</directory>
-            </resource>
-            <resource>
-                <directory>../hyc-sync/cassettes</directory>
-                <targetPath>hyc/cassettes</targetPath>
-            </resource>
-        </resources>
-        <testResources>
-            <testResource>
-                <directory>src/test/resources</directory>
-            </testResource>
-            <testResource>
-                <directory>../hyc-sync/cassettes</directory>
-                <targetPath>hyc/cassettes</targetPath>
-            </testResource>
-            <testResource>
-                <directory>../hyc-sync/approvals</directory>
-                <targetPath>hyc/approvals</targetPath>
-            </testResource>
-        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

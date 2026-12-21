@@ -1,5 +1,5 @@
 -- Minimal LANS SCM base schema for isolated local real-process E2E verification.
--- Applied BEFORE lans-scm/hyc-sync/ddl/01_hyc_sync_schema.sql and 02_hyc_menu_seed.sql
+-- Applied BEFORE ../ddl/01_hyc_sync_schema.sql and 02_hyc_menu_seed.sql
 -- so the real production DDL migrations are exercised end-to-end against MySQL 8.
 
 CREATE TABLE IF NOT EXISTS enterprise (

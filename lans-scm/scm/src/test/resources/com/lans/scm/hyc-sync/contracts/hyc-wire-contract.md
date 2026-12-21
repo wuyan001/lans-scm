@@ -2,6 +2,8 @@
 
 This reference defines the outbound Chanjet HYC OpenAPI wire contracts locked by WireMock tests and the LANS HTTP API contracts consumed by `lans-scm-web`.
 
+Cassette resource roots: runtime cassettes ship from `src/main/resources/com/lans/scm/hyc-sync/cassettes/` (classpath `com/lans/scm/hyc-sync/cassettes/`) inside the production JAR for the FAKE adapter. The negative contract cassette `error-invalid-goods.json` lives at `src/test/resources/com/lans/scm/hyc-sync/cassettes/error-invalid-goods.json` on the test classpath only and is excluded from the production JAR. The `cassettes/<file>` references below resolve against these roots.
+
 ## 1. HYC OpenAPI wire contracts
 
 All HYC endpoints accept JSON `POST` requests and return a JSON envelope:

@@ -3,7 +3,7 @@
 ## 1. Repository and architecture hygiene
 
 - [ ] `/docs/` is listed in `.gitignore` and remains untracked by git.
-- [ ] DDL (`lans-scm/hyc-sync/ddl/`), wire contracts (`lans-scm/hyc-sync/contracts/`), cassettes (`lans-scm/hyc-sync/cassettes/`), approval baselines (`lans-scm/hyc-sync/approvals/`), and this checklist are committed as tracked engineering assets.
+- [ ] Runtime cassettes (`lans-scm/scm/src/main/resources/com/lans/scm/hyc-sync/cassettes/`), and test-only assets (DDL, wire contracts, the negative contract cassette, approval baselines, and this checklist under `lans-scm/scm/src/test/resources/com/lans/scm/hyc-sync/{ddl,contracts,cassettes,approvals,acceptance}/`) are committed as tracked engineering assets.
 - [ ] All HYC sync logic lives under `com.lans.scm.hycsync` with no edits to existing LANS MRP, procurement, production, stock, or outbound business logic.
 - [ ] Master data writes go exclusively into existing `goods`, `supplier`, `inventory`, and `customer` tables with no parallel business master tables.
 
