@@ -525,7 +525,7 @@ class HycSaleOrderHardeningTest {
     }
 
     private String loadCassette() throws IOException {
-        try (InputStream is = getClass().getClassLoader().getResourceAsStream("hyc/cassettes/sale-orders-page1.json")) {
+        try (InputStream is = getClass().getClassLoader().getResourceAsStream("com/lans/scm/hyc-sync/cassettes/sale-orders-page1.json")) {
             assertNotNull(is);
             return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         }

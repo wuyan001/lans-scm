@@ -273,8 +273,8 @@ class HycWireMockContractTest {
     }
 
     private String loadCassette(String fileName) {
-        try (InputStream is = getClass().getClassLoader().getResourceAsStream("hyc/cassettes/" + fileName)) {
-            assertNotNull(is, "Missing cassette on test classpath: hyc/cassettes/" + fileName);
+        try (InputStream is = getClass().getClassLoader().getResourceAsStream("com/lans/scm/hyc-sync/cassettes/" + fileName)) {
+            assertNotNull(is, "Missing cassette on test classpath: com/lans/scm/hyc-sync/cassettes/" + fileName);
             return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to read cassette " + fileName, ex);
