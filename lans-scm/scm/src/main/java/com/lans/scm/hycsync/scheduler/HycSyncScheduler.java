@@ -50,11 +50,16 @@ public class HycSyncScheduler {
                 evaluateAndRun(enterpriseId, HycSyncScope.SALE_ORDER, config.getOrderCron(),
                         config.getLastOrderSyncAt(), now);
             }
-            if (Boolean.TRUE.equals(config.getSyncSaleOutbound())) {
+            if (Boolean.TRUE.equals(config.getSyncSaleOutbound()) && outboundGateReady(config)) {
                 evaluateAndRun(enterpriseId, HycSyncScope.SALE_OUTBOUND, config.getOutboundCron(),
                         config.getLastOutboundSyncAt(), now);
             }
         }
+    }
+
+    /** Real write-backs stay off until the start instant is configured; FAKE drills may run. */
+    private boolean outboundGateReady(HycSyncConfig config) {
+        return "FAKE".equalsIgnoreCase(config.getAdapterMode()) || config.getOutboundEnabledFrom() != null;
     }
 
     private void evaluateAndRun(
@@ -83,7 +88,7 @@ public class HycSyncScheduler {
                 orchestrator.trigger(enterpriseId, scope, false);
             } catch (RuntimeException ex) {
                 log.error("Scheduled HYC sync failed for enterpriseId={}, scope={}: {}",
-                        enterpriseId, scope, ex.getMessage(), ex);
+                        enterpriseId, scope, ex.getClass().getSimpleName());
             }
         }
     }

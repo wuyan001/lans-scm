@@ -92,7 +92,7 @@ public class HycReconcileService {
     private EntityReconcileDiff reconcileGoods(
             int enterpriseId, HycConnectionSpec spec, HycMappingTable table, HycClient client
     ) {
-        List<HycGoodsRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, client::fetchGoods);
+        List<HycGoodsRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, HycMasterDataSyncService.PAGE_SIZE_GOODS, client::fetchGoods);
         Map<String, HycGoodsRecord> hycByCode = new LinkedHashMap<>();
         for (HycGoodsRecord rec : hycList) {
             hycByCode.put(rec.inventoryCode(), rec);
@@ -141,7 +141,7 @@ public class HycReconcileService {
     private EntityReconcileDiff reconcileSuppliers(
             int enterpriseId, HycConnectionSpec spec, HycMappingTable table, HycClient client
     ) {
-        List<HycSupplierRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, client::fetchSuppliers);
+        List<HycSupplierRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, HycMasterDataSyncService.PAGE_SIZE_PARTY, client::fetchSuppliers);
         Map<String, HycSupplierRecord> hycByCode = new LinkedHashMap<>();
         for (HycSupplierRecord rec : hycList) {
             hycByCode.put(rec.supplierCode(), rec);
@@ -187,7 +187,7 @@ public class HycReconcileService {
     private EntityReconcileDiff reconcileWarehouses(
             int enterpriseId, HycConnectionSpec spec, HycMappingTable table, HycClient client
     ) {
-        List<HycWarehouseRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, client::fetchWarehouses);
+        List<HycWarehouseRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, HycMasterDataSyncService.PAGE_SIZE_WAREHOUSE, client::fetchWarehouses);
         Map<String, HycWarehouseRecord> hycByCode = new LinkedHashMap<>();
         for (HycWarehouseRecord rec : hycList) {
             hycByCode.put(rec.warehouseCode(), rec);
@@ -232,7 +232,7 @@ public class HycReconcileService {
     private EntityReconcileDiff reconcileCustomers(
             int enterpriseId, HycConnectionSpec spec, HycMappingTable table, HycClient client
     ) {
-        List<HycCustomerRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, client::fetchCustomers);
+        List<HycCustomerRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, HycMasterDataSyncService.PAGE_SIZE_PARTY, client::fetchCustomers);
         Map<String, HycCustomerRecord> hycByCode = new LinkedHashMap<>();
         for (HycCustomerRecord rec : hycList) {
             hycByCode.put(rec.customerCode(), rec);
@@ -295,7 +295,7 @@ public class HycReconcileService {
     private EntityReconcileDiff reconcileSaleOrders(
             int enterpriseId, HycConnectionSpec spec, HycMappingTable table, HycClient client
     ) {
-        List<HycSaleOrderRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, client::fetchSaleOrders);
+        List<HycSaleOrderRecord> hycList = masterDataSyncService.fetchAllPages(spec, null, HycMasterDataSyncService.PAGE_SIZE_ORDER, client::fetchSaleOrders);
         Map<String, HycSaleOrderRecord> eligibleByCode = new LinkedHashMap<>();
         for (HycSaleOrderRecord rec : hycList) {
             if (HycDomainMapper.isSaleOrderEligible(rec, table)) {
@@ -346,7 +346,7 @@ public class HycReconcileService {
                 .eq(OrdersSale::getEnterpriseId, enterpriseId)
                 .eq(OrdersSale::getOrderSource, HycDomainMapper.ORDER_SOURCE_CHANJET_SYNC));
         if (syncOrders.isEmpty()) {
-            return new OutboundWritebackReconcile(0, 0, List.of());
+            return new OutboundWritebackReconcile(0, 0, List.of(), List.of());
         }
         Set<Long> syncOrderIds = syncOrders.stream().map(OrdersSale::getId).collect(Collectors.toSet());
         List<OrdersSaleOutinv> outbounds = ordersSaleOutinvService.list(new LambdaQueryWrapper<OrdersSaleOutinv>()
@@ -355,17 +355,22 @@ public class HycReconcileService {
                 .orderByAsc(OrdersSaleOutinv::getId));
 
         Set<String> succeededCodes = auditService.listRealSucceededOutboundKeys(enterpriseId);
+        Set<String> verifyRequiredCodes = new HashSet<>(auditService.listVerifyRequiredCodes(enterpriseId));
 
         List<String> pendingOrFailed = new ArrayList<>();
+        List<String> verifyRequired = new ArrayList<>();
         int writtenBack = 0;
         for (OrdersSaleOutinv outinv : outbounds) {
-            if (succeededCodes.contains(outinv.getCode())) {
+            String code = outinv.getCode();
+            if (succeededCodes.contains(code)) {
                 writtenBack++;
+            } else if (verifyRequiredCodes.contains(code)) {
+                verifyRequired.add(code);
             } else {
-                pendingOrFailed.add(outinv.getCode());
+                pendingOrFailed.add(code);
             }
         }
-        return new OutboundWritebackReconcile(outbounds.size(), writtenBack, pendingOrFailed);
+        return new OutboundWritebackReconcile(outbounds.size(), writtenBack, pendingOrFailed, verifyRequired);
     }
 
     private void compareSaleOrderLines(

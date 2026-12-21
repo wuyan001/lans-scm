@@ -1,18 +1,29 @@
 {
-  "code": "200",
-  "message": "success",
+  "success": true,
+  "code": "openapi.e0000",
   "data": {
-    "pageIndex": 1,
-    "pageSize": 50,
-    "totalCount": 1,
-    "hasMore": false,
-    "list": [
+    "rows": [
       {
-        "inventoryCode": "",
-        "inventoryName": "缺失编码异常货品",
-        "unitName": "盒",
-        "usages": ["销售"],
-        "status": "ENABLED"
+        "code": "HYC-G001",
+        "name": "招牌卤牛肉礼盒",
+        "statusEnum": {
+          "label": "启用"
+        },
+        "lastUpdatedStamp": "2026-12-18 09:00:00",
+        "specNo": "500g/盒",
+        "productBarcode": "6901234560001",
+        "baseUomId": {
+          "uomName": "盒"
+        },
+        "parentId": {
+          "name": "成品菜"
+        },
+        "taxRate": "13",
+        "lotCtrlEnabled": false,
+        "isSalable": false,
+        "isPurchasable": false,
+        "isMadeBySelf": false,
+        "isConsumedByProd": false
       }
     ]
   }

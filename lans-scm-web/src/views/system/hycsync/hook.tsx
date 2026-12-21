@@ -23,6 +23,11 @@ export interface HycConfigForm {
   bookId: string;
   appKey: string;
   appSecret: string;
+  tokenMode: "AUTO" | "TICKET" | "CERTIFICATE" | "STATIC";
+  certificate: string;
+  encryptKey: string;
+  openToken: string;
+  outboundEnabledFrom: string;
   adapterMode: HycAdapterMode;
   protocol: HycProtocol;
   timeoutMs: number;
@@ -42,6 +47,9 @@ export interface HycConfigForm {
 export interface HycConfigView extends Partial<HycConfigForm> {
   enterpriseId?: number;
   appSecretMasked?: string;
+  certificateMasked?: string;
+  encryptKeyMasked?: string;
+  openTokenMasked?: string;
   hasAppSecret?: boolean;
   lastGoodsSyncAt?: string | null;
   lastSupplierSyncAt?: string | null;
@@ -51,7 +59,24 @@ export interface HycConfigView extends Partial<HycConfigForm> {
   lastOutboundSyncAt?: string | null;
 }
 
+interface AuthStatus {
+  tokenMode: string;
+  ready: boolean;
+  ticketFresh: boolean;
+  ticketAt?: string;
+  accessTokenValid: boolean;
+  refreshTokenValid: boolean;
+  lastErrorCode?: string;
+  configHint?: string;
+  ticketCallbackPath: string;
+}
+
 export interface HycTestResult {
+  stage?: string;
+  tokenMode?: string;
+  errorCode?: string;
+  hint?: string;
+  bookVerified?: boolean;
   ok: boolean;
   latencyMs: number;
   message: string;
@@ -63,6 +88,7 @@ export interface HycTriggerSummaryItem {
   synced: number;
   skipped: number;
   failed: number;
+  verifyRequired: number;
 }
 
 export interface HycTriggerSummary {
@@ -123,6 +149,7 @@ export interface HycOutboundWritebackSummary {
   totalSyncOutbounds: number;
   writtenBackCount: number;
   pendingOrFailedCodes: string[];
+  verifyRequiredCodes: string[];
 }
 
 export interface HycReconcileReport {
@@ -161,6 +188,8 @@ export const SYNC_TYPE_OPTIONS: Array<{ label: string; value: string }> = [
 ];
 
 export const LOG_STATUS_OPTIONS: Array<{ label: string; value: string }> = [
+  { label: "待核对", value: "VERIFY_REQUIRED" },
+  { label: "发送中", value: "SENDING" },
   { label: "成功 (SUCCESS)", value: "SUCCESS" },
   { label: "失败 (FAILED)", value: "FAILED" },
   { label: "跳过 (SKIPPED)", value: "SKIPPED" }
@@ -242,6 +271,8 @@ export function getLogStatusMeta(status?: string): {
   label: string;
   tagType: "success" | "danger" | "warning" | "info";
 } {
+  if (status === "VERIFY_REQUIRED") return { label: "待核对", tagType: "warning" };
+  if (status === "SENDING") return { label: "发送中", tagType: "info" };
   if (status === "SUCCESS") return { label: "成功", tagType: "success" };
   if (status === "FAILED") return { label: "失败", tagType: "danger" };
   if (status === "SKIPPED") return { label: "跳过", tagType: "warning" };
@@ -277,7 +308,9 @@ export function getDiffItems(val: unknown): string[] {
   });
 }
 
-function extractCountsObject(obj: Record<string, any>): { synced: number; skipped: number; failed: number } | null {
+function extractCountsObject(
+  obj: Record<string, any>
+): { synced: number; skipped: number; failed: number; verifyRequired: number } | null {
   const hasCountKey =
     "synced" in obj ||
     "skipped" in obj ||
@@ -290,7 +323,8 @@ function extractCountsObject(obj: Record<string, any>): { synced: number; skippe
   return {
     synced: toNum(obj.synced ?? obj.successCount ?? obj.success ?? 0),
     skipped: toNum(obj.skipped ?? obj.skippedCount ?? 0),
-    failed: toNum(obj.failed ?? obj.failedCount ?? 0)
+    failed: toNum(obj.failed ?? obj.failedCount ?? 0),
+    verifyRequired: toNum(obj.verifyRequired ?? 0)
   };
 }
 
@@ -363,10 +397,15 @@ export function useHycSync() {
 
   const configForm = reactive<HycConfigForm>({
     id: undefined,
-    baseUrl: "",
+    baseUrl: "https://openapi.chanjet.com",
     bookId: "",
     appKey: "",
     appSecret: "",
+    tokenMode: "AUTO",
+    certificate: "",
+    encryptKey: "",
+    openToken: "",
+    outboundEnabledFrom: "",
     adapterMode: "REAL",
     protocol: "HTTPS",
     timeoutMs: 10000,
@@ -377,7 +416,7 @@ export function useHycSync() {
     syncWarehouse: true,
     syncCustomer: true,
     syncSaleOrder: true,
-    syncSaleOutbound: true,
+    syncSaleOutbound: false,
     masterCron: "0 */30 * * * ?",
     orderCron: "0 */5 * * * ?",
     outboundCron: "0 */2 * * * ?"
@@ -433,13 +472,69 @@ export function useHycSync() {
     outboundCron: [{ required: true, message: "请输入出库回写 Cron 表达式", trigger: "blur" }]
   };
 
+  const authStatus = ref<AuthStatus>();
+  const secretFields = reactive([
+    { key: "certificate" as const, mask: "certificateMasked" as const, label: "软证书", placeholder: "" },
+    { key: "encryptKey" as const, mask: "encryptKeyMasked" as const, label: "消息密钥", placeholder: "" },
+    { key: "openToken" as const, mask: "openTokenMasked" as const, label: "静态 openToken", placeholder: "" }
+  ]);
+
+  async function refreshAuth() {
+    try {
+      authStatus.value = (await http_get("/hyc/auth/status"))?.data as AuthStatus;
+    } catch (err) {
+      reportUnexpectedError(err, "获取授权状态失败");
+    }
+  }
+
+  async function resendTicket() {
+    try {
+      const res = await http_post("/hyc/config/resend-ticket", {});
+      const result = res.data as { ok: boolean; message: string };
+      message(result.message, { type: result.ok ? "success" : "warning" });
+      await refreshAuth();
+    } catch (err) {
+      reportUnexpectedError(err, "请求重推失败");
+    }
+  }
+
+  async function verifyOutbound(externalKey: string) {
+    try {
+      const res = await http_post("/hyc/outbound/verify", { externalKey, action: "CHECK" });
+      const result = res.data as { message: string; statusAfter: string; matches: unknown[]; recommendation: string };
+      const title = externalKey + " · " + result.statusAfter;
+      const detail = result.message + " " + JSON.stringify(result.matches);
+      if (result.recommendation !== "CONFIRM_CREATED") {
+        await ElMessageBox.alert(detail, title);
+        return;
+      }
+      await ElMessageBox.confirm(detail, title, {
+        confirmButtonText: "已核实，登记为成功",
+        cancelButtonText: "保留待核对",
+        type: "warning"
+      });
+      const confirmed = await http_post("/hyc/outbound/verify", { externalKey, action: "CONFIRM_CREATED" });
+      const outcome = confirmed.data as { message: string; statusAfter: string };
+      message(outcome.message, { type: outcome.statusAfter === "SUCCESS" ? "success" : "warning" });
+      if (reconcileReport.value) await runReconcile();
+    } catch (err) {
+      if (err !== "close" && err !== "cancel") reportUnexpectedError(err, "查询核对失败");
+    }
+  }
+
   function applyConfigView(view?: HycConfigView | null) {
     if (!view) return;
     configForm.id = view.id;
-    configForm.baseUrl = view.baseUrl ?? "";
+    configForm.baseUrl = view.baseUrl || "https://openapi.chanjet.com";
     configForm.bookId = view.bookId ?? "";
     configForm.appKey = view.appKey ?? "";
     configForm.appSecret = "";
+    configForm.tokenMode = view.tokenMode ?? "AUTO";
+    configForm.outboundEnabledFrom = view.outboundEnabledFrom ?? "";
+    for (const field of secretFields) {
+      configForm[field.key] = "";
+      field.placeholder = view[field.mask] ? "已配置 ****，留空保留" : "请录入" + field.label;
+    }
     configForm.adapterMode = view.adapterMode === "FAKE" ? "FAKE" : "REAL";
     configForm.protocol = view.protocol === "HTTP" ? "HTTP" : "HTTPS";
     configForm.timeoutMs = toNum(view.timeoutMs, 10000);
@@ -450,7 +545,7 @@ export function useHycSync() {
     configForm.syncWarehouse = toBool(view.syncWarehouse, true);
     configForm.syncCustomer = toBool(view.syncCustomer, true);
     configForm.syncSaleOrder = toBool(view.syncSaleOrder, true);
-    configForm.syncSaleOutbound = toBool(view.syncSaleOutbound, true);
+    configForm.syncSaleOutbound = toBool(view.syncSaleOutbound, false);
     configForm.masterCron = view.masterCron || "0 */30 * * * ?";
     configForm.orderCron = view.orderCron || "0 */5 * * * ?";
     configForm.outboundCron = view.outboundCron || "0 */2 * * * ?";
@@ -471,6 +566,7 @@ export function useHycSync() {
     try {
       const res = await http_get("/hyc/config/get");
       applyConfigView(res?.data as HycConfigView | null);
+      await refreshAuth();
     } catch (err) {
       reportUnexpectedError(err, "加载好业财配置失败");
     } finally {
@@ -482,6 +578,10 @@ export function useHycSync() {
     if (formEl) {
       const valid = await formEl.validate().catch(() => false);
       if (!valid) return;
+    }
+    if (configForm.adapterMode === "REAL" && configForm.syncSaleOutbound && !configForm.outboundEnabledFrom) {
+      message("开启真实回写前请选择出库起算时间", { type: "warning" });
+      return;
     }
     configSaving.value = true;
     try {
@@ -497,6 +597,7 @@ export function useHycSync() {
       };
       const res = await http_post("/hyc/config/save", payload);
       applyConfigView(res?.data as HycConfigView | null);
+      await refreshAuth();
       message("配置保存成功", { type: "success" });
     } catch (err) {
       reportUnexpectedError(err, "保存好业财配置失败");
@@ -515,6 +616,10 @@ export function useHycSync() {
         appKey: configForm.appKey.trim(),
         adapterMode: configForm.adapterMode,
         protocol: configForm.protocol,
+        tokenMode: configForm.tokenMode,
+        certificate: configForm.certificate.trim(),
+        encryptKey: configForm.encryptKey.trim(),
+        openToken: configForm.openToken.trim(),
         timeoutMs: configForm.timeoutMs,
         maxRetries: configForm.maxRetries
       };
@@ -524,12 +629,14 @@ export function useHycSync() {
       const res = await http_post("/hyc/config/test", payload);
       const data = (res?.data || {}) as Partial<HycTestResult>;
       const result: HycTestResult = {
+        ...data,
         ok: toBool(data.ok, false),
         latencyMs: toNum(data.latencyMs, 0),
         message: data.message || (data.ok ? "连接成功" : "连接失败"),
         adapterMode: data.adapterMode || configForm.adapterMode
       };
       testResult.value = result;
+      await refreshAuth();
       message(result.ok ? `连接测试成功 (${result.latencyMs}ms)` : `连接测试失败: ${result.message}`, {
         type: result.ok ? "success" : "warning"
       });
@@ -537,6 +644,8 @@ export function useHycSync() {
       testResult.value = {
         ok: false,
         latencyMs: 0,
+        stage: "CONFIG",
+        tokenMode: configForm.tokenMode,
         message: typeof err === "string" ? err : err?.msg || "连接测试请求失败",
         adapterMode: configForm.adapterMode
       };
@@ -550,8 +659,8 @@ export function useHycSync() {
     try {
       const res = await http_post("/hyc/sync/trigger", { scope, fullSync });
       triggerResult.value = parseTriggerSummary(scope, fullSync, res?.data);
-      const hasFailed = triggerResult.value.items.some(item => item.failed > 0);
-      message(hasFailed ? "同步执行完成，存在失败记录，请在日志中查看" : "同步执行完成", {
+      const hasFailed = triggerResult.value.items.some(item => item.failed > 0 || item.verifyRequired > 0);
+      message(hasFailed ? "同步执行完成，存在失败或待核对记录，请在日志中查看" : "同步执行完成", {
         type: hasFailed ? "warning" : "success"
       });
       loadConfig();
@@ -811,6 +920,7 @@ export function useHycSync() {
         ? {
             totalSyncOutbounds: toNum(raw.outboundWriteback.totalSyncOutbounds, 0),
             writtenBackCount: toNum(raw.outboundWriteback.writtenBackCount, 0),
+            verifyRequiredCodes: raw.outboundWriteback.verifyRequiredCodes ?? [],
             pendingOrFailedCodes: Array.isArray(raw.outboundWriteback.pendingOrFailedCodes)
               ? raw.outboundWriteback.pendingOrFailedCodes
               : []
@@ -856,6 +966,11 @@ export function useHycSync() {
     configRules,
     hasAppSecret,
     appSecretMasked,
+    authStatus,
+    secretFields,
+    refreshAuth,
+    resendTicket,
+    verifyOutbound,
     appSecretPlaceholder,
     lastSyncTimestamps,
     testResult,

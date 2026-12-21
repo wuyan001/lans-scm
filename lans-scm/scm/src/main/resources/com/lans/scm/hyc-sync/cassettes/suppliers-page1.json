@@ -1,41 +1,66 @@
 {
-  "code": "200",
-  "message": "success",
+  "success": true,
+  "code": "openapi.e0000",
   "data": {
-    "pageIndex": 1,
-    "pageSize": 50,
-    "totalCount": 3,
-    "hasMore": false,
-    "list": [
+    "totalPage": 1,
+    "total": 3,
+    "rows": [
       {
-        "supplierCode": "HYC-S001",
-        "supplierName": "华东冷链集采有限公司",
-        "supplierClass": "总部供应商",
-        "linkman": "王建国",
-        "mobile": "13800001001",
-        "address": "上海市浦东新区冷链物流园A区",
-        "status": "ENABLED",
-        "updatedAt": "2026-12-18 09:20:00"
+        "code": "HYC-S001",
+        "name": "华东冷链集采有限公司",
+        "statusEnum": {
+          "label": "启用"
+        },
+        "lastUpdatedStamp": "2026-12-18 09:20:00",
+        "partyRoleTypeId": 100101,
+        "partyCategory": {
+          "name": "总部供应商"
+        },
+        "custVendorContactList": [
+          {
+            "contactName": "王建国",
+            "mobile": "13800001001",
+            "address1": "上海市浦东新区冷链物流园A区"
+          }
+        ]
       },
       {
-        "supplierCode": "HYC-S002",
-        "supplierName": "城南农副直供合作社",
-        "supplierClass": "门店供应商",
-        "linkman": "李翠花",
-        "mobile": "13800001002",
-        "address": "苏州市吴中区农贸市场8号",
-        "status": "ENABLED",
-        "updatedAt": "2026-12-18 09:22:00"
+        "code": "HYC-S002",
+        "name": "城南农副直供合作社",
+        "statusEnum": {
+          "label": "启用"
+        },
+        "lastUpdatedStamp": "2026-12-18 09:22:00",
+        "partyRoleTypeId": 100400,
+        "partyCategory": {
+          "name": "门店供应商"
+        },
+        "custVendorContactList": [
+          {
+            "contactName": "李翠花",
+            "mobile": "13800001002",
+            "address1": "苏州市吴中区农贸市场8号"
+          }
+        ]
       },
       {
-        "supplierCode": "HYC-S003",
-        "supplierName": "已停用旧包材厂",
-        "supplierClass": "门店供应商",
-        "linkman": "赵明",
-        "mobile": "13800001003",
-        "address": "无锡市滨湖区工业园3栋",
-        "status": "DISABLED",
-        "updatedAt": "2026-12-18 09:25:00"
+        "code": "HYC-S003",
+        "name": "已停用旧包材厂",
+        "statusEnum": {
+          "label": "停用"
+        },
+        "lastUpdatedStamp": "2026-12-18 09:25:00",
+        "partyRoleTypeId": 100400,
+        "partyCategory": {
+          "name": "门店供应商"
+        },
+        "custVendorContactList": [
+          {
+            "contactName": "赵明",
+            "mobile": "13800001003",
+            "address1": "无锡市滨湖区工业园3栋"
+          }
+        ]
       }
     ]
   }

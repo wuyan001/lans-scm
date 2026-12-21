@@ -1,13 +1,11 @@
 package com.lans.scm.hycsync.service;
 
-import com.lans.scm.hycsync.adapter.HycClientRouter;
 import com.lans.scm.hycsync.entity.HycSyncConfig;
 import com.lans.scm.hycsync.entity.HycSyncLog;
 import com.lans.scm.hycsync.exception.HycBoundaryException;
 import com.lans.scm.hycsync.exception.HycSyncException;
 import com.lans.scm.hycsync.mapping.HycMappingTable;
 import com.lans.scm.hycsync.model.*;
-import com.lans.scm.hycsync.port.HycClient;
 import org.springframework.stereotype.Service;
 
 import java.time.ZoneId;
@@ -24,22 +22,19 @@ public class HycSyncOrchestrator {
     private final HycSaleOrderSyncService saleOrderSyncService;
     private final HycOutboundWritebackService outboundWritebackService;
     private final HycSyncAuditService auditService;
-    private final HycClientRouter clientRouter;
 
     public HycSyncOrchestrator(
             HycConfigService configService,
             HycMasterDataSyncService masterDataSyncService,
             HycSaleOrderSyncService saleOrderSyncService,
             HycOutboundWritebackService outboundWritebackService,
-            HycSyncAuditService auditService,
-            HycClientRouter clientRouter
+            HycSyncAuditService auditService
     ) {
         this.configService = configService;
         this.masterDataSyncService = masterDataSyncService;
         this.saleOrderSyncService = saleOrderSyncService;
         this.outboundWritebackService = outboundWritebackService;
         this.auditService = auditService;
-        this.clientRouter = clientRouter;
     }
 
     public Map<String, Object> trigger(int enterpriseId, HycSyncScope scope, boolean fullSync) {
@@ -56,7 +51,8 @@ public class HycSyncOrchestrator {
         if (shouldExecute(config, scope, HycSyncScope.GOODS, config.getSyncGoods())) {
             Date startedAt = new Date();
             String since = fullSync ? null : formatSince(config.getLastGoodsSyncAt());
-            HycSyncSummary summary = masterDataSyncService.syncGoods(enterpriseId, spec, mappingTable, since);
+            HycSyncSummary summary = runArchive(enterpriseId, HycBizType.GOODS,
+                    () -> masterDataSyncService.syncGoods(enterpriseId, spec, mappingTable, since));
             if (summary.failed() == 0) {
                 configService.touchLastSyncAt(enterpriseId, HycBizType.GOODS, startedAt);
             }
@@ -65,7 +61,8 @@ public class HycSyncOrchestrator {
         if (shouldExecute(config, scope, HycSyncScope.SUPPLIER, config.getSyncSupplier())) {
             Date startedAt = new Date();
             String since = fullSync ? null : formatSince(config.getLastSupplierSyncAt());
-            HycSyncSummary summary = masterDataSyncService.syncSuppliers(enterpriseId, spec, mappingTable, since);
+            HycSyncSummary summary = runArchive(enterpriseId, HycBizType.SUPPLIER,
+                    () -> masterDataSyncService.syncSuppliers(enterpriseId, spec, mappingTable, since));
             if (summary.failed() == 0) {
                 configService.touchLastSyncAt(enterpriseId, HycBizType.SUPPLIER, startedAt);
             }
@@ -74,7 +71,8 @@ public class HycSyncOrchestrator {
         if (shouldExecute(config, scope, HycSyncScope.WAREHOUSE, config.getSyncWarehouse())) {
             Date startedAt = new Date();
             String since = fullSync ? null : formatSince(config.getLastWarehouseSyncAt());
-            HycSyncSummary summary = masterDataSyncService.syncWarehouses(enterpriseId, spec, mappingTable, since);
+            HycSyncSummary summary = runArchive(enterpriseId, HycBizType.WAREHOUSE,
+                    () -> masterDataSyncService.syncWarehouses(enterpriseId, spec, mappingTable, since));
             if (summary.failed() == 0) {
                 configService.touchLastSyncAt(enterpriseId, HycBizType.WAREHOUSE, startedAt);
             }
@@ -83,7 +81,8 @@ public class HycSyncOrchestrator {
         if (shouldExecute(config, scope, HycSyncScope.CUSTOMER, config.getSyncCustomer())) {
             Date startedAt = new Date();
             String since = fullSync ? null : formatSince(config.getLastCustomerSyncAt());
-            HycSyncSummary summary = masterDataSyncService.syncCustomers(enterpriseId, spec, mappingTable, since);
+            HycSyncSummary summary = runArchive(enterpriseId, HycBizType.CUSTOMER,
+                    () -> masterDataSyncService.syncCustomers(enterpriseId, spec, mappingTable, since));
             if (summary.failed() == 0) {
                 configService.touchLastSyncAt(enterpriseId, HycBizType.CUSTOMER, startedAt);
             }
@@ -99,9 +98,11 @@ public class HycSyncOrchestrator {
             summaries.put(HycBizType.SALE_ORDER.name(), summary);
         }
         if (shouldExecute(config, scope, HycSyncScope.SALE_OUTBOUND, config.getSyncSaleOutbound())) {
+            requireOutboundStart(config, spec);
             Date startedAt = new Date();
-            HycSyncSummary summary = outboundWritebackService.syncOutboundWritebacks(enterpriseId, spec, mappingTable);
-            if (summary.failed() == 0) {
+            HycSyncSummary summary = outboundWritebackService.syncOutboundWritebacks(
+                    enterpriseId, spec, mappingTable, config.getOutboundEnabledFrom());
+            if (summary.failed() == 0 && summary.verifyRequired() == 0) {
                 configService.touchLastSyncAt(enterpriseId, HycBizType.SALE_OUTBOUND, startedAt);
             }
             summaries.put(HycBizType.SALE_OUTBOUND.name(), summary);
@@ -110,21 +111,39 @@ public class HycSyncOrchestrator {
         int totalSynced = 0;
         int totalSkipped = 0;
         int totalFailed = 0;
+        int totalVerifyRequired = 0;
         Map<String, Map<String, Object>> details = new LinkedHashMap<>();
         for (Map.Entry<String, HycSyncSummary> entry : summaries.entrySet()) {
             HycSyncSummary s = entry.getValue();
             totalSynced += s.synced();
             totalSkipped += s.skipped();
             totalFailed += s.failed();
+            totalVerifyRequired += s.verifyRequired();
             details.put(entry.getKey(), s.toMap());
         }
         results.put("synced", totalSynced);
         results.put("skipped", totalSkipped);
         results.put("failed", totalFailed);
+        results.put("verifyRequired", totalVerifyRequired);
         results.put("details", details);
         return results;
     }
 
+    private HycSyncSummary runArchive(int enterpriseId, HycBizType type, java.util.function.Supplier<HycSyncSummary> job) {
+        try {
+            return job.get();
+        } catch (HycBoundaryException | HycSyncException ex) {
+            String code = ex instanceof HycBoundaryException b ? b.getCode() : ((HycSyncException) ex).getCode();
+            auditService.recordLog(enterpriseId, type, HycSyncDirection.HYC_TO_LANS, null,
+                    HycSyncStatus.FAILED, 0, null, null, code, 0L);
+            return HycSyncSummary.empty().plusFailed();
+        }
+    }
+
+    /**
+     * Single-record retry: each domain asks Chanjet for that one record through the official
+     * precise filter ({@code code} / {@code voucherCode}) instead of scanning every page.
+     */
     public Map<String, Object> retry(int enterpriseId, Long logId, String rawBizType, String rawExternalKey) {
         HycBizType bizType;
         String externalKey;
@@ -133,6 +152,9 @@ public class HycSyncOrchestrator {
                     .orElseThrow(() -> new HycSyncException("LOG_NOT_FOUND", "Sync log not found: id=" + logId));
             bizType = HycBizType.parse(log.getSyncType());
             externalKey = log.getBizKey();
+            if (externalKey == null || externalKey.isBlank()) {
+                throw new HycBoundaryException("INVALID_RETRY", "Retry the domain for a page-level error");
+            }
         } else {
             bizType = HycBizType.parse(rawBizType);
             if (rawExternalKey == null || rawExternalKey.isBlank()) {
@@ -150,56 +172,43 @@ public class HycSyncOrchestrator {
 
         HycConnectionSpec spec = configService.toConnectionSpec(config);
         HycMappingTable mappingTable = configService.loadMappingTable(enterpriseId);
-        HycClient client = clientRouter.route(spec.adapterMode());
 
         boolean ok;
         String status;
         switch (bizType) {
             case GOODS -> {
-                HycGoodsRecord rec = masterDataSyncService.fetchAllPages(spec, null, client::fetchGoods).stream()
-                        .filter(r -> externalKey.equals(r.inventoryCode()))
-                        .findFirst()
-                        .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Goods not found in HYC: " + externalKey));
+                HycGoodsRecord rec = masterDataSyncService.fetchGoodsByCode(spec, externalKey);
                 ok = masterDataSyncService.syncSingleGoods(enterpriseId, rec, mappingTable);
                 status = ok ? HycSyncStatus.SUCCESS.name() : HycSyncStatus.FAILED.name();
             }
             case SUPPLIER -> {
-                HycSupplierRecord rec = masterDataSyncService.fetchAllPages(spec, null, client::fetchSuppliers).stream()
-                        .filter(r -> externalKey.equals(r.supplierCode()))
-                        .findFirst()
-                        .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Supplier not found in HYC: " + externalKey));
+                HycSupplierRecord rec = masterDataSyncService.fetchSupplierByCode(spec, externalKey);
                 ok = masterDataSyncService.syncSingleSupplier(enterpriseId, rec, mappingTable);
                 status = ok ? HycSyncStatus.SUCCESS.name() : HycSyncStatus.FAILED.name();
             }
             case WAREHOUSE -> {
-                HycWarehouseRecord rec = masterDataSyncService.fetchAllPages(spec, null, client::fetchWarehouses).stream()
-                        .filter(r -> externalKey.equals(r.warehouseCode()))
-                        .findFirst()
-                        .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Warehouse not found in HYC: " + externalKey));
+                HycWarehouseRecord rec = masterDataSyncService.fetchWarehouseByCode(spec, externalKey);
                 ok = masterDataSyncService.syncSingleWarehouse(enterpriseId, rec, mappingTable);
                 status = ok ? HycSyncStatus.SUCCESS.name() : HycSyncStatus.FAILED.name();
             }
             case CUSTOMER -> {
-                HycCustomerRecord rec = masterDataSyncService.fetchAllPages(spec, null, client::fetchCustomers).stream()
-                        .filter(r -> externalKey.equals(r.customerCode()))
-                        .findFirst()
-                        .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Customer not found in HYC: " + externalKey));
+                HycCustomerRecord rec = masterDataSyncService.fetchCustomerByCode(spec, externalKey);
                 ok = masterDataSyncService.syncSingleCustomer(enterpriseId, rec, mappingTable);
                 status = ok ? HycSyncStatus.SUCCESS.name() : HycSyncStatus.FAILED.name();
             }
             case SALE_ORDER -> {
-                HycSaleOrderRecord rec = masterDataSyncService.fetchAllPages(spec, null, client::fetchSaleOrders).stream()
-                        .filter(r -> externalKey.equals(r.orderCode()))
-                        .findFirst()
-                        .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Sale order not found in HYC: " + externalKey));
+                HycSaleOrderRecord rec = saleOrderSyncService.fetchSaleOrderByCode(spec, externalKey);
                 // An explicit retry is a user request to refresh this order:
                 // unlocked orders are rewritten even when the payload is unchanged.
-                HycSyncStatus result = saleOrderSyncService.syncSingleSaleOrder(enterpriseId, rec, mappingTable, true);
+                HycSyncStatus result = saleOrderSyncService.syncSingleSaleOrder(enterpriseId, spec, rec, mappingTable, true);
                 ok = result == HycSyncStatus.SUCCESS;
                 status = result.name();
             }
             case SALE_OUTBOUND -> {
-                HycSyncStatus result = outboundWritebackService.retrySingleOutbound(enterpriseId, spec, mappingTable, externalKey);
+                if (spec.adapterMode() == HycAdapterMode.REAL) {
+                    requireOutboundStart(config, spec);
+                }
+                HycSyncStatus result = outboundWritebackService.retrySingleOutbound(enterpriseId, spec, mappingTable, externalKey, config.getOutboundEnabledFrom());
                 ok = result == HycSyncStatus.SUCCESS;
                 status = result.name();
             }
@@ -220,6 +229,19 @@ public class HycSyncOrchestrator {
             throw new HycSyncException(
                     "SYNC_DISABLED",
                     "HYC sync is disabled for enterpriseId=" + config.getEnterpriseId()
+            );
+        }
+    }
+
+    /**
+     * Real write-backs need an explicit start instant: without it nothing is pushed, so that
+     * enabling Chanjet auth can never start pushing historical outbound bills.
+     */
+    private void requireOutboundStart(HycSyncConfig config, HycConnectionSpec spec) {
+        if (spec.adapterMode() == HycAdapterMode.REAL && config.getOutboundEnabledFrom() == null) {
+            throw new HycSyncException(
+                    "OUTBOUND_START_NOT_SET",
+                    "outboundEnabledFrom is not configured: real outbound write-back stays disabled to protect historical bills"
             );
         }
     }

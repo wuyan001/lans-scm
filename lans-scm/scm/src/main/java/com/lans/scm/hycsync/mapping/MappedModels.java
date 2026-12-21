@@ -106,7 +106,8 @@ public final class MappedModels {
             String processState,
             BigDecimal outInvTotalCount,
             boolean outInvClosed,
-            LocalDate deliveryDate
+            LocalDate deliveryDate,
+            String hycOrderDetailId
     ) {
     }
 
@@ -144,23 +145,37 @@ public final class MappedModels {
         }
     }
 
+    /** Header data of one LANS outbound bill, resolved against HYC identities. */
     public record OutboundHeaderRef(
             String outboundCode,
             String lansSaleOrderCode,
             String hycOrderId,
             String hycOrderCode,
             String customerCode,
-            LocalDate billDate
+            String billToCustomerCode,
+            String warehouseCode,
+            String departmentCode,
+            LocalDate billDate,
+            String comments
     ) {
     }
 
+    /** One outbound line, resolved against HYC identities. */
     public record OutboundLineRef(
             String inventoryCode,
             String warehouseCode,
             String unitName,
             BigDecimal quantity,
             BigDecimal unitPrice,
-            BigDecimal amount
+            BigDecimal amount,
+            BigDecimal taxPct,
+            String lotNo,
+            List<String> serialNos,
+            String refVoucherDetailId,
+            boolean freeGift
     ) {
+        public OutboundLineRef {
+            serialNos = serialNos == null ? List.of() : List.copyOf(serialNos);
+        }
     }
 }

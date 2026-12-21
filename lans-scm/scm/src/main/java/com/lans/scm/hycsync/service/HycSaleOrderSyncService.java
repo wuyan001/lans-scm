@@ -11,12 +11,14 @@ import com.lans.scm.hycsync.mapping.MappedModels.*;
 import com.lans.scm.hycsync.model.*;
 import com.lans.scm.hycsync.port.HycClient;
 import com.lans.scm.service.*;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Service
 public class HycSaleOrderSyncService {
     private final HycClientRouter clientRouter;
@@ -52,11 +54,11 @@ public class HycSaleOrderSyncService {
     public HycSyncSummary syncSaleOrders(
             int enterpriseId, HycConnectionSpec spec, HycMappingTable table, String modifiedSince, boolean fullSync
     ) {
-        HycClient client = clientRouter.route(spec.adapterMode());
-        List<HycSaleOrderRecord> records = masterDataSyncService.fetchAllPages(spec, modifiedSince, client::fetchSaleOrders);
+        List<HycSaleOrderRecord> records = masterDataSyncService.fetchAllPages(
+                spec, modifiedSince, HycMasterDataSyncService.PAGE_SIZE_ORDER, clientRouter.route(spec.adapterMode())::fetchSaleOrders);
         HycSyncSummary summary = HycSyncSummary.empty();
         for (HycSaleOrderRecord record : records) {
-            HycSyncStatus status = syncSingleSaleOrder(enterpriseId, record, table, fullSync);
+            HycSyncStatus status = syncSingleSaleOrder(enterpriseId, spec, record, table, fullSync);
             if (status == HycSyncStatus.SUCCESS) {
                 summary = summary.plusSynced();
             } else if (status == HycSyncStatus.SKIPPED) {
@@ -69,54 +71,85 @@ public class HycSaleOrderSyncService {
     }
 
     public HycSyncStatus syncSingleSaleOrder(int enterpriseId, HycSaleOrderRecord record, HycMappingTable table) {
-        return syncSingleSaleOrder(enterpriseId, record, table, false);
+        return syncSingleSaleOrder(enterpriseId, null, record, table, false);
+    }
+
+    /** Single-order retry lookup: one page filtered by the official {@code voucherCode}. */
+    public HycSaleOrderRecord fetchSaleOrderByCode(HycConnectionSpec spec, String voucherCode) {
+        HycPage<HycSaleOrderRecord> page = clientRouter.route(spec.adapterMode())
+                .fetchSaleOrders(spec, HycPageRequest.of(1, HycMasterDataSyncService.PAGE_SIZE_ORDER, null, voucherCode));
+        return page.list().stream().filter(r -> voucherCode.equals(r.orderCode())).findFirst()
+                .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Sale order not found in HYC: " + voucherCode));
     }
 
     /**
-     * @param forceRefresh when true, an existing unlocked order is rewritten
-     *                     even if its effective content hash is unchanged
-     *                     (explicit full sync or manual retry)
+     * @param spec          connection used to fetch the official {@code orderItems[].id}; when
+     *                      {@code null} (pure mapping tests) the list rows are used as they are
+     * @param forceRefresh  when true, an existing unlocked order is rewritten even if its
+     *                      effective content hash is unchanged (explicit full sync or manual retry)
      */
     public HycSyncStatus syncSingleSaleOrder(
-            int enterpriseId, HycSaleOrderRecord record, HycMappingTable table, boolean forceRefresh
+            int enterpriseId, HycConnectionSpec spec, HycSaleOrderRecord record, HycMappingTable table,
+            boolean forceRefresh
     ) {
         long start = System.currentTimeMillis();
         String key = record.orderCode();
-        String hash = auditService.payloadHash(record);
+        HycSaleOrderRecord enriched = HycDomainMapper.isSaleOrderEligible(record, table)
+                ? enrichWithDetailIds(spec, record) : record;
+        String hash = auditService.payloadHash(enriched);
 
-        if (!HycDomainMapper.isSaleOrderEligible(record, table)) {
-            String reason = "ORDER_STATUS_NOT_ELIGIBLE: " + record.orderStatus();
+        if (!HycDomainMapper.isSaleOrderEligible(enriched, table)) {
+            boolean previouslyImported = auditService.findIdempotency(enterpriseId, HycBizType.SALE_ORDER, key)
+                    .map(HycSyncIdempotency::getLansId).isPresent();
+            HycSyncStatus status = previouslyImported ? HycSyncStatus.FAILED : HycSyncStatus.SKIPPED;
+            String reason = (previouslyImported ? "ORDER_REVIEW_REQUIRED: " : "ORDER_STATUS_NOT_ELIGIBLE: ")
+                    + enriched.orderStatus();
             auditService.upsertIdempotency(
                     enterpriseId, HycBizType.SALE_ORDER, key,
                     null, key, hash,
-                    HycSyncStatus.SKIPPED, reason, false
+                    status, reason, false
             );
             auditService.recordLog(
                     enterpriseId, HycBizType.SALE_ORDER, HycSyncDirection.HYC_TO_LANS, key,
-                    HycSyncStatus.SKIPPED, 0, record, null, reason, System.currentTimeMillis() - start
+                    status, 0, enriched, null, reason, System.currentTimeMillis() - start
             );
-            return HycSyncStatus.SKIPPED;
+            return status;
         }
 
         try {
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (var detail : enriched.details()) {
+                if (detail.hycOrderDetailId() != null && !ids.add(detail.hycOrderDetailId())) {
+                    throw new HycSyncException("DUPLICATE_SOURCE_LINE", "Duplicate source sales order detail id");
+                }
+            }
+            if (ids.size() < enriched.details().size() && enriched.details().stream()
+                    .map(HycSaleOrderDetailRecord::inventoryCode).distinct().count() < enriched.details().size()) {
+                throw new HycSyncException("AMBIGUOUS_SOURCE_LINES", "Repeated products require verified source detail ids");
+            }
             Customer customer = customerService.getOne(new LambdaQueryWrapper<Customer>()
                     .eq(Customer::getEnterpriseId, enterpriseId)
-                    .eq(Customer::getHycCode, record.customerCode())
+                    .eq(Customer::getHycCode, enriched.customerCode())
                     .last("LIMIT 1"), false);
             if (customer == null) {
-                throw new HycSyncException("MISSING_CUSTOMER", "Customer not found for hycCode=" + record.customerCode());
+                throw new HycSyncException("MISSING_CUSTOMER", "Customer not found for hycCode=" + enriched.customerCode());
             }
-
+            if (enriched.warehouseCode() == null || enriched.warehouseCode().isBlank()
+                    || enriched.details().stream().anyMatch(d -> d.warehouseCode() != null
+                    && !d.warehouseCode().equals(enriched.warehouseCode()))) {
+                throw new HycSyncException("AMBIGUOUS_ORDER_WAREHOUSE",
+                        "Order " + key + " has no header warehouse and its lines span several warehouses");
+            }
             Inventory warehouse = inventoryService.getOne(new LambdaQueryWrapper<Inventory>()
                     .eq(Inventory::getEnterpriseId, enterpriseId)
-                    .eq(Inventory::getHycCode, record.warehouseCode())
+                    .eq(Inventory::getHycCode, enriched.warehouseCode())
                     .last("LIMIT 1"), false);
             if (warehouse == null) {
-                throw new HycSyncException("MISSING_WAREHOUSE", "Warehouse not found for hycCode=" + record.warehouseCode());
+                throw new HycSyncException("MISSING_WAREHOUSE", "Warehouse not found for hycCode=" + enriched.warehouseCode());
             }
 
             Map<String, GoodsRef> goodsByCode = new LinkedHashMap<>();
-            for (HycSaleOrderDetailRecord detail : record.details()) {
+            for (HycSaleOrderDetailRecord detail : enriched.details()) {
                 if (goodsByCode.containsKey(detail.inventoryCode())) {
                     continue;
                 }
@@ -155,20 +188,21 @@ public class HycSaleOrderSyncService {
                     warehouse.getDeptId()
             );
 
-            MappedSaleOrder mapped = HycDomainMapper.mapSaleOrder(record, customerRef, warehouseRef, goodsByCode, table);
+            MappedSaleOrder mapped = HycDomainMapper.mapSaleOrder(enriched, customerRef, warehouseRef, goodsByCode, table);
             HycSaleOrderPersistenceService.PersistOutcome outcome =
-                    persistenceService.upsertOrderAndItems(enterpriseId, mapped, hash, forceRefresh);
+                    persistenceService.upsertOrderAndItems(enterpriseId, mapped, hash, forceRefresh,
+                            spec == null ? null : spec.adapterMode().name() + ":" + spec.bookId());
             if (outcome.status() == HycSyncStatus.SKIPPED) {
                 auditService.recordLog(
                         enterpriseId, HycBizType.SALE_ORDER, HycSyncDirection.HYC_TO_LANS, key,
-                        HycSyncStatus.SKIPPED, 0, record, null, outcome.reason(), System.currentTimeMillis() - start
+                        HycSyncStatus.SKIPPED, 0, enriched, null, outcome.reason(), System.currentTimeMillis() - start
                 );
                 return HycSyncStatus.SKIPPED;
             }
             OrdersSale saved = outcome.order();
             auditService.recordLog(
                     enterpriseId, HycBizType.SALE_ORDER, HycSyncDirection.HYC_TO_LANS, key,
-                    HycSyncStatus.SUCCESS, 0, record, Map.of("orderId", saved.getId(), "code", saved.getCode()),
+                    HycSyncStatus.SUCCESS, 0, enriched, Map.of("orderId", saved.getId(), "code", saved.getCode()),
                     outcome.reason(), System.currentTimeMillis() - start
             );
             return HycSyncStatus.SUCCESS;
@@ -180,10 +214,57 @@ public class HycSaleOrderSyncService {
             );
             auditService.recordLog(
                     enterpriseId, HycBizType.SALE_ORDER, HycSyncDirection.HYC_TO_LANS, key,
-                    HycSyncStatus.FAILED, failed.getRetryCount(), record, null, ex.getMessage(),
+                    HycSyncStatus.FAILED, failed.getRetryCount(), enriched, null, ex.getMessage(),
                     System.currentTimeMillis() - start
             );
             return HycSyncStatus.FAILED;
         }
+    }
+
+    /**
+     * Fills {@code hycOrderDetailId} from the official detail query, matching detail items to
+     * list rows by product, quantity, amount, unit and warehouse (the same product may appear on several lines). When the
+     * detail call is unavailable the order is still imported without line identities; the outbound
+     * write-back then omits {@code refVoucherDetailId} (optional in the official contract).
+     */
+    HycSaleOrderRecord enrichWithDetailIds(HycConnectionSpec spec, HycSaleOrderRecord record) {
+        if (spec == null || record.details().stream().allMatch(d -> d.hycOrderDetailId() != null)) {
+            return record;
+        }
+        List<HycSaleOrderDetailRecord> detailItems;
+        try {
+            detailItems = clientRouter.route(spec.adapterMode()).fetchSaleOrderDetail(spec, record.orderId());
+        } catch (RuntimeException ex) {
+            log.warn("Sale order detail unavailable for {} ({}); importing without line identities",
+                    record.orderCode(), ex instanceof HycSyncException s ? s.getCode() : ex.getClass().getSimpleName());
+            return record;
+        }
+        if (detailItems == null || detailItems.isEmpty()) {
+            return record;
+        }
+        if (detailItems.size() != record.details().size()) {
+            log.warn("Sale order {} detail has {} lines while the list has {}; line identities may be partial",
+                    record.orderCode(), detailItems.size(), record.details().size());
+        }
+        java.util.ArrayDeque<HycSaleOrderDetailRecord> pool = new java.util.ArrayDeque<>(detailItems);
+        List<HycSaleOrderDetailRecord> out = new java.util.ArrayList<>(record.details().size());
+        for (HycSaleOrderDetailRecord line : record.details()) {
+            HycSaleOrderDetailRecord match = null;
+            for (java.util.Iterator<HycSaleOrderDetailRecord> it = pool.iterator(); it.hasNext(); ) {
+                HycSaleOrderDetailRecord candidate = it.next();
+                if (line.inventoryCode().equals(candidate.inventoryCode())
+                        && line.quantity().compareTo(candidate.quantity()) == 0
+                        && line.amount().compareTo(candidate.amount()) == 0
+                        && line.unitPrice().compareTo(candidate.unitPrice()) == 0
+                        && (candidate.unitName() == null || candidate.unitName().equals(line.unitName()))
+                        && (candidate.warehouseCode() == null || candidate.warehouseCode().equals(line.warehouseCode()))) {
+                    match = candidate;
+                    it.remove();
+                    break;
+                }
+            }
+            out.add(match == null ? line : line.withHycOrderDetailId(match.hycOrderDetailId()));
+        }
+        return record.withDetails(out);
     }
 }

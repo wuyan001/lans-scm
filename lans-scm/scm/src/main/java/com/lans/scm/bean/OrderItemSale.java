@@ -253,6 +253,12 @@ public class OrderItemSale {
     @TableField(value = "custTypeId")
     private Integer custTypeId;
 
+    /**
+     * 畅捷通销售订单明细ID（orderItems[].id），仅由好业财同步模块写入，用于出库回写关联来源明细
+     */
+    @TableField(value = "hycOrderDetailId")
+    private String hycOrderDetailId;
+
 
 
 

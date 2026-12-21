@@ -7,12 +7,14 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lans.scm.hycsync.entity.HycSyncIdempotency;
 import com.lans.scm.hycsync.entity.HycSyncLog;
+import com.lans.scm.hycsync.exception.HycSyncException;
 import com.lans.scm.hycsync.mapper.HycSyncIdempotencyMapper;
 import com.lans.scm.hycsync.mapper.HycSyncLogMapper;
 import com.lans.scm.hycsync.model.HycAdapterMode;
 import com.lans.scm.hycsync.model.HycBizType;
 import com.lans.scm.hycsync.model.HycSyncDirection;
 import com.lans.scm.hycsync.model.HycSyncStatus;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -27,9 +29,24 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/**
+ * Idempotency ledger and audit log. For the outbound write-back it is the state machine store:
+ * <pre>
+ * PROCESSING ──(freeze + SENDING)──▶ SENDING ──▶ SUCCESS | FAILED | VERIFY_REQUIRED
+ *      ▲                                 │
+ *      └── FAILED (controlled retry)     └── stale after a crash → VERIFY_REQUIRED (recovered)
+ * </pre>
+ * {@code claimToken} carries the claim ownership; {@code payloadHash} is only the frozen payload
+ * hash. SUCCESS / SENDING / VERIFY_REQUIRED rows are never re-claimed automatically.
+ */
+@Slf4j
 @Service
 public class HycSyncAuditService {
     private static final int MAX_ERROR_LEN = 1000;
+    /** Worst case of one push: 60s timeout + parsing; after this a PROCESSING/SENDING row is stale. */
+    private static final long STALE_CLAIM_MS = 20 * 60 * 1000L;
+    public static final String MANUAL_CONFIRMED_ABSENT = "MANUAL_CONFIRMED_ABSENT";
+    public static final String RECOVERED_STALE_SENDING = "RECOVERED_STALE_SENDING";
 
     private final HycSyncIdempotencyMapper idempotencyMapper;
     private final HycSyncLogMapper logMapper;
@@ -67,42 +84,36 @@ public class HycSyncAuditService {
                 .eq(HycSyncIdempotency::getBizType, bizType.name()));
     }
 
-    /**
-     * Prefix of the idempotency key used when the outbound write-back runs
-     * against the simulated (cassette) adapter. Simulated and real write-backs
-     * never share an idempotency row, so a drill in FAKE mode can never mark a
-     * real outbound as already pushed.
-     */
+    /** Prefix of the idempotency key used when the outbound write-back runs in FAKE mode. */
     public static final String SIMULATED_KEY_PREFIX = "FAKE:";
 
-    /**
-     * Idempotency key of an outbound write-back: the outbound code itself for
-     * the real adapter, a namespaced key for the simulated adapter.
-     */
     public static String outboundIdempotencyKey(HycAdapterMode adapterMode, String outboundCode) {
         return adapterMode == HycAdapterMode.FAKE ? SIMULATED_KEY_PREFIX + outboundCode : outboundCode;
     }
 
-    /** True when the key belongs to the simulated adapter namespace. */
     public static boolean isSimulatedKey(String externalKey) {
         return externalKey != null && externalKey.startsWith(SIMULATED_KEY_PREFIX);
     }
 
-    // Must cover the worst case of one push: maxRetries auth attempts plus
-    // maxRetries authorized attempts (60s timeout each) and their backoff.
-    private static final long STALE_CLAIM_MS = 20 * 60 * 1000L;
+    // ------------------------------------------------------------------ outbound state machine
 
+    /**
+     * Claims an outbound: a fresh row, or a FAILED row, or a PROCESSING row whose lease expired.
+     * SENDING / VERIFY_REQUIRED / SUCCESS / SKIPPED are never claimed again.
+     */
     public Optional<String> tryClaimOutbound(int enterpriseId, String idempotencyKey, Long lansId) {
         Date now = new Date();
-        Date staleThreshold = new Date(now.getTime() - STALE_CLAIM_MS);
-        String claimToken = "claim:" + UUID.randomUUID();
+
+        String claimToken = UUID.randomUUID().toString();
+        Date claimUntil = new Date(now.getTime() + STALE_CLAIM_MS);
         HycSyncIdempotency claim = new HycSyncIdempotency();
         claim.setEnterpriseId(enterpriseId);
         claim.setBizType(HycBizType.SALE_OUTBOUND.name());
         claim.setExternalKey(idempotencyKey);
         claim.setLansId(lansId);
-        claim.setPayloadHash(claimToken);
         claim.setStatus(HycSyncStatus.PROCESSING.name());
+        claim.setClaimToken(claimToken);
+        claim.setClaimUntil(claimUntil);
         claim.setRetryCount(0);
         claim.setUpdateTime(now);
         try {
@@ -115,13 +126,39 @@ public class HycSyncAuditService {
                     .eq(HycSyncIdempotency::getExternalKey, idempotencyKey)
                     .and(w -> w.eq(HycSyncIdempotency::getStatus, HycSyncStatus.FAILED.name())
                             .or(p -> p.eq(HycSyncIdempotency::getStatus, HycSyncStatus.PROCESSING.name())
-                                    .lt(HycSyncIdempotency::getUpdateTime, staleThreshold)))
+                                    .and(q -> q.isNull(HycSyncIdempotency::getClaimUntil)
+                                            .or().lt(HycSyncIdempotency::getClaimUntil, now))))
                     .set(HycSyncIdempotency::getStatus, HycSyncStatus.PROCESSING.name())
-                    .set(HycSyncIdempotency::getPayloadHash, claimToken)
+                    .set(HycSyncIdempotency::getClaimToken, claimToken)
+                    .set(HycSyncIdempotency::getClaimUntil, claimUntil)
                     .set(HycSyncIdempotency::getLansId, lansId)
+                    .set(HycSyncIdempotency::getPayloadHash, null)
+                    .set(HycSyncIdempotency::getRequestPayload, null)
+                    .set(HycSyncIdempotency::getHycBillId, null)
+                    .set(HycSyncIdempotency::getLastError, null)
                     .set(HycSyncIdempotency::getUpdateTime, now));
             return updated == 1 ? Optional.of(claimToken) : Optional.empty();
         }
+    }
+
+    /** Freezes the official request and enters SENDING. From here on the request is sent once. */
+    public boolean markSending(int enterpriseId, String idempotencyKey, String claimToken, String frozenJson,
+                               String payloadHash, String targetBookId) {
+        Date now = new Date();
+        int updated = idempotencyMapper.update(null, new LambdaUpdateWrapper<HycSyncIdempotency>()
+                .eq(HycSyncIdempotency::getEnterpriseId, enterpriseId)
+                .eq(HycSyncIdempotency::getBizType, HycBizType.SALE_OUTBOUND.name())
+                .eq(HycSyncIdempotency::getExternalKey, idempotencyKey)
+                .eq(HycSyncIdempotency::getStatus, HycSyncStatus.PROCESSING.name())
+                .eq(HycSyncIdempotency::getClaimToken, claimToken)
+                .set(HycSyncIdempotency::getStatus, HycSyncStatus.SENDING.name())
+                .set(HycSyncIdempotency::getRequestPayload, frozenJson)
+                .set(HycSyncIdempotency::getPayloadHash, payloadHash)
+                .set(HycSyncIdempotency::getTargetBookId, targetBookId)
+                .set(HycSyncIdempotency::getSentAt, now)
+                .set(HycSyncIdempotency::getClaimUntil, new Date(now.getTime() + STALE_CLAIM_MS))
+                .set(HycSyncIdempotency::getUpdateTime, now));
+        return updated == 1;
     }
 
     public boolean completeOutboundClaim(
@@ -129,21 +166,26 @@ public class HycSyncAuditService {
             String idempotencyKey,
             String claimToken,
             Long lansId,
+            String hycBillId,
             String hycBillNo,
             String payloadHash
     ) {
+        Date now = new Date();
         int updated = idempotencyMapper.update(null, new LambdaUpdateWrapper<HycSyncIdempotency>()
                 .eq(HycSyncIdempotency::getEnterpriseId, enterpriseId)
                 .eq(HycSyncIdempotency::getBizType, HycBizType.SALE_OUTBOUND.name())
                 .eq(HycSyncIdempotency::getExternalKey, idempotencyKey)
-                .eq(HycSyncIdempotency::getStatus, HycSyncStatus.PROCESSING.name())
-                .eq(HycSyncIdempotency::getPayloadHash, claimToken)
+                .in(HycSyncIdempotency::getStatus, HycSyncStatus.SENDING.name(), HycSyncStatus.PROCESSING.name())
+                .eq(HycSyncIdempotency::getClaimToken, claimToken)
                 .set(HycSyncIdempotency::getLansId, lansId)
+                .set(HycSyncIdempotency::getHycBillId, hycBillId)
                 .set(HycSyncIdempotency::getHycBillNo, hycBillNo)
                 .set(HycSyncIdempotency::getPayloadHash, payloadHash)
                 .set(HycSyncIdempotency::getStatus, HycSyncStatus.SUCCESS.name())
                 .set(HycSyncIdempotency::getLastError, null)
-                .set(HycSyncIdempotency::getUpdateTime, new Date()));
+                .set(HycSyncIdempotency::getClaimToken, null)
+                .set(HycSyncIdempotency::getClaimUntil, null)
+                .set(HycSyncIdempotency::getUpdateTime, now));
         return updated == 1;
     }
 
@@ -151,14 +193,6 @@ public class HycSyncAuditService {
     public record FailClaimOutcome(boolean owned, int retryCount) {
     }
 
-    /**
-     * Marks the claim as failed and increments its retry count.
-     * <p>
-     * {@code owned} is false when this worker no longer owns the claim (its
-     * lease expired and a newer worker took it over, or the row was completed
-     * meanwhile). The stale worker must then not audit the attempt as FAILED;
-     * {@code retryCount} is the row's current count for information only.
-     */
     public FailClaimOutcome failOutboundClaim(
             int enterpriseId,
             String idempotencyKey,
@@ -167,22 +201,126 @@ public class HycSyncAuditService {
             String payloadHash,
             String lastError
     ) {
+        Date now = new Date();
         int updated = idempotencyMapper.update(null, new LambdaUpdateWrapper<HycSyncIdempotency>()
                 .eq(HycSyncIdempotency::getEnterpriseId, enterpriseId)
                 .eq(HycSyncIdempotency::getBizType, HycBizType.SALE_OUTBOUND.name())
                 .eq(HycSyncIdempotency::getExternalKey, idempotencyKey)
-                .eq(HycSyncIdempotency::getStatus, HycSyncStatus.PROCESSING.name())
-                .eq(HycSyncIdempotency::getPayloadHash, claimToken)
+                .in(HycSyncIdempotency::getStatus, HycSyncStatus.PROCESSING.name(), HycSyncStatus.SENDING.name())
+                .eq(HycSyncIdempotency::getClaimToken, claimToken)
                 .set(HycSyncIdempotency::getLansId, lansId)
                 .set(HycSyncIdempotency::getPayloadHash, payloadHash)
                 .set(HycSyncIdempotency::getStatus, HycSyncStatus.FAILED.name())
                 .set(HycSyncIdempotency::getLastError, truncate(lastError, MAX_ERROR_LEN))
                 .setSql("retryCount = COALESCE(retryCount, 0) + 1")
-                .set(HycSyncIdempotency::getUpdateTime, new Date()));
+                .set(HycSyncIdempotency::getClaimToken, null)
+                .set(HycSyncIdempotency::getClaimUntil, null)
+                .set(HycSyncIdempotency::getUpdateTime, now));
         if (updated == 0) {
             return new FailClaimOutcome(false, currentRetryCount(enterpriseId, idempotencyKey));
         }
         return new FailClaimOutcome(true, Math.max(1, currentRetryCount(enterpriseId, idempotencyKey)));
+    }
+
+    /**
+     * SENDING → VERIFY_REQUIRED: the request may already have created the bill. The frozen payload
+     * (already stored by {@link #markSending}) is kept for the compensation query.
+     */
+    public boolean markVerifyRequired(int enterpriseId, String idempotencyKey, String claimToken, Long lansId,
+                                      String payloadHash, String lastError) {
+        Date now = new Date();
+        int updated = idempotencyMapper.update(null, new LambdaUpdateWrapper<HycSyncIdempotency>()
+                .eq(HycSyncIdempotency::getEnterpriseId, enterpriseId)
+                .eq(HycSyncIdempotency::getBizType, HycBizType.SALE_OUTBOUND.name())
+                .eq(HycSyncIdempotency::getExternalKey, idempotencyKey)
+                .eq(HycSyncIdempotency::getStatus, HycSyncStatus.SENDING.name())
+                .eq(HycSyncIdempotency::getClaimToken, claimToken)
+                .set(HycSyncIdempotency::getLansId, lansId)
+                .set(HycSyncIdempotency::getPayloadHash, payloadHash)
+                .set(HycSyncIdempotency::getStatus, HycSyncStatus.VERIFY_REQUIRED.name())
+                .set(HycSyncIdempotency::getLastError, truncate(lastError, MAX_ERROR_LEN))
+                .setSql("retryCount = COALESCE(retryCount, 0) + 1")
+                .set(HycSyncIdempotency::getClaimToken, null)
+                .set(HycSyncIdempotency::getClaimUntil, null)
+                .set(HycSyncIdempotency::getUpdateTime, now));
+        return updated == 1;
+    }
+
+    /**
+     * Rows left in SENDING by a crash or a hung send: once older than the lease they are moved to
+     * VERIFY_REQUIRED (never re-sent) so the operator can run the compensation query.
+     */
+    public int recoverStaleSending(int enterpriseId) {
+        Date staleThreshold = new Date(System.currentTimeMillis() - STALE_CLAIM_MS);
+        List<HycSyncIdempotency> stale = idempotencyMapper.selectList(new LambdaQueryWrapper<HycSyncIdempotency>()
+                .eq(HycSyncIdempotency::getEnterpriseId, enterpriseId)
+                .eq(HycSyncIdempotency::getBizType, HycBizType.SALE_OUTBOUND.name())
+                .eq(HycSyncIdempotency::getStatus, HycSyncStatus.SENDING.name())
+                .lt(HycSyncIdempotency::getSentAt, staleThreshold));
+        int moved = 0;
+        for (HycSyncIdempotency row : stale) {
+            moved += idempotencyMapper.update(null, new LambdaUpdateWrapper<HycSyncIdempotency>()
+                    .eq(HycSyncIdempotency::getId, row.getId())
+                    .lt(HycSyncIdempotency::getSentAt, staleThreshold)
+                    .eq(HycSyncIdempotency::getStatus, HycSyncStatus.SENDING.name())
+                    .set(HycSyncIdempotency::getStatus, HycSyncStatus.VERIFY_REQUIRED.name())
+                    .set(HycSyncIdempotency::getLastError,
+                            truncate(RECOVERED_STALE_SENDING + ": " + row.getExternalKey(), MAX_ERROR_LEN))
+                    .set(HycSyncIdempotency::getClaimToken, null)
+                    .set(HycSyncIdempotency::getClaimUntil, null)
+                    .set(HycSyncIdempotency::getUpdateTime, new Date()));
+        }
+        if (moved > 0) {
+            log.warn("Moved {} stale SENDING outbound(s) to VERIFY_REQUIRED for enterpriseId={}", moved, enterpriseId);
+        }
+        return moved;
+    }
+
+    /** Controlled confirmation: the compensation query found the bill. VERIFY_REQUIRED → SUCCESS. */
+    public HycSyncIdempotency confirmVerified(int enterpriseId, String idempotencyKey, String operator,
+                                              String hycBillId, String hycBillNo) {
+        int updated = idempotencyMapper.update(null, new LambdaUpdateWrapper<HycSyncIdempotency>()
+                .eq(HycSyncIdempotency::getEnterpriseId, enterpriseId)
+                .eq(HycSyncIdempotency::getBizType, HycBizType.SALE_OUTBOUND.name())
+                .eq(HycSyncIdempotency::getExternalKey, idempotencyKey)
+                .eq(HycSyncIdempotency::getStatus, HycSyncStatus.VERIFY_REQUIRED.name())
+                .set(HycSyncIdempotency::getStatus, HycSyncStatus.SUCCESS.name())
+                .set(HycSyncIdempotency::getHycBillId, hycBillId)
+                .set(HycSyncIdempotency::getHycBillNo, hycBillNo)
+                .set(HycSyncIdempotency::getLastError, null)
+                .set(HycSyncIdempotency::getVerifiedAt, new Date())
+                .set(HycSyncIdempotency::getVerifiedBy, operator)
+                .set(HycSyncIdempotency::getUpdateTime, new Date()));
+        if (updated != 1) {
+            throw new HycSyncException("VERIFY_STATE_CHANGED",
+                    "Outbound " + idempotencyKey + " is no longer VERIFY_REQUIRED; reload and check again");
+        }
+        return findIdempotency(enterpriseId, HycBizType.SALE_OUTBOUND, idempotencyKey).orElseThrow();
+    }
+
+    /**
+     * Controlled confirmation: the compensation query found nothing, so the bill was not created.
+     * VERIFY_REQUIRED → FAILED, which makes a (manual or scheduled) retry legitimate.
+     */
+    public HycSyncIdempotency confirmAbsent(int enterpriseId, String idempotencyKey, String operator, String note) {
+        int updated = idempotencyMapper.update(null, new LambdaUpdateWrapper<HycSyncIdempotency>()
+                .eq(HycSyncIdempotency::getEnterpriseId, enterpriseId)
+                .eq(HycSyncIdempotency::getBizType, HycBizType.SALE_OUTBOUND.name())
+                .eq(HycSyncIdempotency::getExternalKey, idempotencyKey)
+                .eq(HycSyncIdempotency::getStatus, HycSyncStatus.VERIFY_REQUIRED.name())
+                .set(HycSyncIdempotency::getStatus, HycSyncStatus.FAILED.name())
+                .set(HycSyncIdempotency::getLastError,
+                        truncate(MANUAL_CONFIRMED_ABSENT + ": " + (note == null || note.isBlank() ? "confirmed by operator" : note),
+                                MAX_ERROR_LEN))
+                .setSql("retryCount = COALESCE(retryCount, 0) + 1")
+                .set(HycSyncIdempotency::getVerifiedAt, new Date())
+                .set(HycSyncIdempotency::getVerifiedBy, operator)
+                .set(HycSyncIdempotency::getUpdateTime, new Date()));
+        if (updated != 1) {
+            throw new HycSyncException("VERIFY_STATE_CHANGED",
+                    "Outbound " + idempotencyKey + " is no longer VERIFY_REQUIRED; reload and check again");
+        }
+        return findIdempotency(enterpriseId, HycBizType.SALE_OUTBOUND, idempotencyKey).orElseThrow();
     }
 
     private int currentRetryCount(int enterpriseId, String idempotencyKey) {
@@ -191,10 +329,7 @@ public class HycSyncAuditService {
                 .orElse(0);
     }
 
-    /**
-     * Outbound codes of the tenant that were really (non-simulated) pushed to
-     * HYC. Simulated-adapter records never count as written back.
-     */
+    /** Outbound codes of the tenant that were really (non-simulated) pushed to HYC. */
     public Set<String> listRealSucceededOutboundKeys(int enterpriseId) {
         return listIdempotencyByStatus(enterpriseId, HycBizType.SALE_OUTBOUND, HycSyncStatus.SUCCESS)
                 .stream()
@@ -202,6 +337,17 @@ public class HycSyncAuditService {
                 .filter(key -> !isSimulatedKey(key))
                 .collect(Collectors.toSet());
     }
+
+    public List<String> listVerifyRequiredCodes(int enterpriseId) {
+        return listIdempotencyByStatus(enterpriseId, HycBizType.SALE_OUTBOUND, HycSyncStatus.VERIFY_REQUIRED)
+                .stream()
+                .map(HycSyncIdempotency::getExternalKey)
+                .filter(key -> !isSimulatedKey(key))
+                .sorted()
+                .toList();
+    }
+
+    // ------------------------------------------------------------------ generic idempotency (master data, orders)
 
     public HycSyncIdempotency upsertIdempotency(
             int enterpriseId,
@@ -213,6 +359,23 @@ public class HycSyncAuditService {
             HycSyncStatus status,
             String lastError,
             boolean incrementRetry
+    ) {
+        return upsertIdempotency(enterpriseId, bizType, externalKey, lansId, hycBillNo, payloadHash, status,
+                lastError, incrementRetry, null);
+    }
+
+    /** Same as {@link #upsertIdempotency(int, HycBizType, String, Long, String, String, HycSyncStatus, String, boolean)} with the last synced payload. */
+    public HycSyncIdempotency upsertIdempotency(
+            int enterpriseId,
+            HycBizType bizType,
+            String externalKey,
+            Long lansId,
+            String hycBillNo,
+            String payloadHash,
+            HycSyncStatus status,
+            String lastError,
+            boolean incrementRetry,
+            String requestPayload
     ) {
         HycSyncIdempotency existing = findIdempotency(enterpriseId, bizType, externalKey).orElse(null);
         if (existing == null) {
@@ -226,6 +389,7 @@ public class HycSyncAuditService {
             created.setStatus(status.name());
             created.setRetryCount(incrementRetry ? 1 : 0);
             created.setLastError(truncate(lastError, MAX_ERROR_LEN));
+            created.setRequestPayload(requestPayload);
             try {
                 idempotencyMapper.insert(created);
                 return created;
@@ -242,6 +406,9 @@ public class HycSyncAuditService {
         if (payloadHash != null) {
             existing.setPayloadHash(payloadHash);
         }
+        if (requestPayload != null) {
+            existing.setRequestPayload(requestPayload);
+        }
         existing.setStatus(status.name());
         if (incrementRetry) {
             int current = existing.getRetryCount() == null ? 0 : existing.getRetryCount();
@@ -251,6 +418,15 @@ public class HycSyncAuditService {
         idempotencyMapper.updateById(existing);
         return existing;
     }
+
+    /** Last synced payload of a record (e.g. the goods flags used by the outbound pre-check). */
+    public String lastRequestPayload(int enterpriseId, HycBizType bizType, String externalKey) {
+        return findIdempotency(enterpriseId, bizType, externalKey)
+                .map(HycSyncIdempotency::getRequestPayload)
+                .orElse(null);
+    }
+
+    // ------------------------------------------------------------------ logs
 
     public void recordLog(
             int enterpriseId,
@@ -264,18 +440,18 @@ public class HycSyncAuditService {
             String errorMessage,
             long durationMs
     ) {
-        HycSyncLog log = new HycSyncLog();
-        log.setEnterpriseId(enterpriseId);
-        log.setSyncType(syncType.name());
-        log.setDirection(direction.name());
-        log.setBizKey(bizKey);
-        log.setStatus(status.name());
-        log.setRetryCount(retryCount);
-        log.setRequestPayload(serializeNullable(requestPayload));
-        log.setResponsePayload(serializeNullable(responsePayload));
-        log.setErrorMessage(truncate(errorMessage, MAX_ERROR_LEN));
-        log.setDurationMs(Math.max(0L, durationMs));
-        logMapper.insert(log);
+        HycSyncLog logRow = new HycSyncLog();
+        logRow.setEnterpriseId(enterpriseId);
+        logRow.setSyncType(syncType.name());
+        logRow.setDirection(direction.name());
+        logRow.setBizKey(bizKey);
+        logRow.setStatus(status.name());
+        logRow.setRetryCount(retryCount);
+        logRow.setRequestPayload(serializeNullable(requestPayload));
+        logRow.setResponsePayload(serializeNullable(responsePayload));
+        logRow.setErrorMessage(truncate(errorMessage, MAX_ERROR_LEN));
+        logRow.setDurationMs(Math.max(0L, durationMs));
+        logMapper.insert(logRow);
     }
 
     public Page<HycSyncLog> queryLogs(
@@ -320,6 +496,10 @@ public class HycSyncAuditService {
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);
         }
+    }
+
+    public String serialize(Object value) {
+        return serializeNullable(value);
     }
 
     private String serializeNullable(Object value) {

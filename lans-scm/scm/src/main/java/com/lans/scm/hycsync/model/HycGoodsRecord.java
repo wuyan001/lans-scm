@@ -12,9 +12,15 @@ public record HycGoodsRecord(
         List<String> usages,
         String taxRate,
         HycRecordStatus status,
-        String updatedAt
+        String updatedAt,
+        boolean lotCtrlEnabled
 ) {
     public HycGoodsRecord {
-        usages = List.copyOf(usages);
+        usages = usages == null ? List.of() : List.copyOf(usages);
+    }
+
+    public HycGoodsRecord withLotCtrlEnabled(boolean flag) {
+        return new HycGoodsRecord(inventoryCode, inventoryName, specification, barCode, unitName, categoryName,
+                usages, taxRate, status, updatedAt, flag);
     }
 }

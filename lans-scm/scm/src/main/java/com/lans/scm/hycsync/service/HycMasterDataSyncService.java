@@ -25,7 +25,11 @@ import java.util.function.BiFunction;
 
 @Service
 public class HycMasterDataSyncService {
-    private static final int PAGE_SIZE = 50;
+    /** Official page limits: products max 20, parties max 1000, warehouses 20, sale orders 20. */
+    public static final int PAGE_SIZE_GOODS = 20;
+    public static final int PAGE_SIZE_PARTY = 500;
+    public static final int PAGE_SIZE_WAREHOUSE = 20;
+    public static final int PAGE_SIZE_ORDER = 20;
     private static final int MAX_PAGES = 1000;
 
     private final HycClientRouter clientRouter;
@@ -83,7 +87,7 @@ public class HycMasterDataSyncService {
 
     public HycSyncSummary syncGoods(int enterpriseId, HycConnectionSpec spec, HycMappingTable table, String modifiedSince) {
         HycClient client = clientRouter.route(spec.adapterMode());
-        List<HycGoodsRecord> records = fetchAllPages(spec, modifiedSince, client::fetchGoods);
+        List<HycGoodsRecord> records = fetchAllPages(spec, modifiedSince, PAGE_SIZE_GOODS, client::fetchGoods);
         HycSyncSummary summary = HycSyncSummary.empty();
         for (HycGoodsRecord record : records) {
             if (syncSingleGoods(enterpriseId, record, table)) {
@@ -136,7 +140,8 @@ public class HycMasterDataSyncService {
                 auditService.upsertIdempotency(
                         enterpriseId, HycBizType.GOODS, key,
                         entity.getId().longValue(), null, hash,
-                        HycSyncStatus.SUCCESS, null, false
+                        HycSyncStatus.SUCCESS, null, false,
+                        record.lotCtrlEnabled() ? "{\"lotCtrlEnabled\":true}" : "{\"lotCtrlEnabled\":false}"
                 );
             });
             auditService.recordLog(
@@ -161,7 +166,7 @@ public class HycMasterDataSyncService {
 
     public HycSyncSummary syncSuppliers(int enterpriseId, HycConnectionSpec spec, HycMappingTable table, String modifiedSince) {
         HycClient client = clientRouter.route(spec.adapterMode());
-        List<HycSupplierRecord> records = fetchAllPages(spec, modifiedSince, client::fetchSuppliers);
+        List<HycSupplierRecord> records = fetchAllPages(spec, modifiedSince, PAGE_SIZE_PARTY, client::fetchSuppliers);
         HycSyncSummary summary = HycSyncSummary.empty();
         for (HycSupplierRecord record : records) {
             if (syncSingleSupplier(enterpriseId, record, table)) {
@@ -234,7 +239,7 @@ public class HycMasterDataSyncService {
 
     public HycSyncSummary syncWarehouses(int enterpriseId, HycConnectionSpec spec, HycMappingTable table, String modifiedSince) {
         HycClient client = clientRouter.route(spec.adapterMode());
-        List<HycWarehouseRecord> records = fetchAllPages(spec, modifiedSince, client::fetchWarehouses);
+        List<HycWarehouseRecord> records = fetchAllPages(spec, modifiedSince, PAGE_SIZE_WAREHOUSE, client::fetchWarehouses);
         HycSyncSummary summary = HycSyncSummary.empty();
         for (HycWarehouseRecord record : records) {
             if (syncSingleWarehouse(enterpriseId, record, table)) {
@@ -305,7 +310,7 @@ public class HycMasterDataSyncService {
 
     public HycSyncSummary syncCustomers(int enterpriseId, HycConnectionSpec spec, HycMappingTable table, String modifiedSince) {
         HycClient client = clientRouter.route(spec.adapterMode());
-        List<HycCustomerRecord> records = fetchAllPages(spec, modifiedSince, client::fetchCustomers);
+        List<HycCustomerRecord> records = fetchAllPages(spec, modifiedSince, PAGE_SIZE_PARTY, client::fetchCustomers);
         HycSyncSummary summary = HycSyncSummary.empty();
         for (HycCustomerRecord record : records) {
             if (syncSingleCustomer(enterpriseId, record, table)) {
@@ -381,12 +386,13 @@ public class HycMasterDataSyncService {
     public <T> List<T> fetchAllPages(
             HycConnectionSpec spec,
             String modifiedSince,
+            int pageSize,
             BiFunction<HycConnectionSpec, HycPageRequest, HycPage<T>> pageFetcher
     ) {
         List<T> all = new ArrayList<>();
         int pageIndex = 1;
         while (pageIndex <= MAX_PAGES) {
-            HycPage<T> page = pageFetcher.apply(spec, HycPageRequest.of(pageIndex, PAGE_SIZE, modifiedSince));
+            HycPage<T> page = pageFetcher.apply(spec, HycPageRequest.of(pageIndex, pageSize, modifiedSince));
             all.addAll(page.list());
             if (!page.hasMore()) {
                 return all;
@@ -397,6 +403,39 @@ public class HycMasterDataSyncService {
             pageIndex++;
         }
         throw new HycSyncException("PAGINATION_TRUNCATED", "HYC pagination exceeded max page limit of " + MAX_PAGES);
+    }
+
+    /**
+     * Single-record retry lookup: one page request carrying the official {@code code} filter
+     * (never a full-table scan). The first row with exactly that code wins; anything else is
+     * reported as not found.
+     */
+    public HycGoodsRecord fetchGoodsByCode(HycConnectionSpec spec, String code) {
+        HycPage<HycGoodsRecord> page = clientRouter.route(spec.adapterMode())
+                .fetchGoods(spec, HycPageRequest.of(1, PAGE_SIZE_GOODS, null, code));
+        return page.list().stream().filter(r -> code.equals(r.inventoryCode())).findFirst()
+                .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Goods not found in HYC: " + code));
+    }
+
+    public HycSupplierRecord fetchSupplierByCode(HycConnectionSpec spec, String code) {
+        HycPage<HycSupplierRecord> page = clientRouter.route(spec.adapterMode())
+                .fetchSuppliers(spec, HycPageRequest.of(1, PAGE_SIZE_PARTY, null, code));
+        return page.list().stream().filter(r -> code.equals(r.supplierCode())).findFirst()
+                .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Supplier not found in HYC: " + code));
+    }
+
+    public HycCustomerRecord fetchCustomerByCode(HycConnectionSpec spec, String code) {
+        HycPage<HycCustomerRecord> page = clientRouter.route(spec.adapterMode())
+                .fetchCustomers(spec, HycPageRequest.of(1, PAGE_SIZE_PARTY, null, code));
+        return page.list().stream().filter(r -> code.equals(r.customerCode())).findFirst()
+                .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Customer not found in HYC: " + code));
+    }
+
+    public HycWarehouseRecord fetchWarehouseByCode(HycConnectionSpec spec, String code) {
+        HycPage<HycWarehouseRecord> page = clientRouter.route(spec.adapterMode())
+                .fetchWarehouses(spec, HycPageRequest.of(1, PAGE_SIZE_WAREHOUSE, null, code));
+        return page.list().stream().filter(r -> code.equals(r.warehouseCode())).findFirst()
+                .orElseThrow(() -> new HycSyncException("HYC_RECORD_NOT_FOUND", "Warehouse not found in HYC: " + code));
     }
 
     private Goods findExistingGoods(int enterpriseId, String hycCode) {

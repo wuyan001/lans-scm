@@ -1,23 +1,31 @@
 {
-  "code": "200",
-  "message": "success",
+  "success": true,
+  "code": "openapi.e0000",
   "data": {
-    "pageIndex": 2,
-    "pageSize": 4,
-    "totalCount": 5,
-    "hasMore": false,
-    "list": [
+    "totalPage": 2,
+    "total": 5,
+    "rows": [
       {
-        "inventoryCode": "HYC-G005",
-        "inventoryName": "秘制麻辣底料",
-        "specification": "2kg/桶",
-        "barCode": "6901234560005",
-        "unitName": "桶",
-        "categoryName": "半成品",
-        "usages": ["销售", "采购"],
+        "code": "HYC-G005",
+        "name": "秘制麻辣底料",
+        "statusEnum": {
+          "label": "启用"
+        },
+        "lastUpdatedStamp": "2026-12-18 09:15:00",
+        "specNo": "2kg/桶",
+        "productBarcode": "6901234560005",
+        "baseUomId": {
+          "uomName": "桶"
+        },
+        "parentId": {
+          "name": "半成品"
+        },
         "taxRate": "13",
-        "status": "ENABLED",
-        "updatedAt": "2026-12-18 09:15:00"
+        "lotCtrlEnabled": false,
+        "isSalable": true,
+        "isPurchasable": true,
+        "isMadeBySelf": false,
+        "isConsumedByProd": false
       }
     ]
   }

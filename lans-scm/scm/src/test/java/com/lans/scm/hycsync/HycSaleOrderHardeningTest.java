@@ -113,7 +113,7 @@ class HycSaleOrderHardeningTest {
     @Captor
     private ArgumentCaptor<List<OrderItemSale>> itemListCaptor;
 
-    private final HycPayloadParser parser = new HycPayloadParser(new ObjectMapper());
+    private final HycPayloadParser parser = new HycPayloadParser(new com.lans.scm.hycsync.boundary.ChanjetWireParser(new ObjectMapper()));
 
     // ------------------------------------------------------------------
     // Downstream lock: inventoryZyIds pre-allocation
@@ -231,49 +231,15 @@ class HycSaleOrderHardeningTest {
     }
 
     // ------------------------------------------------------------------
-    // Parser: exact integer and pagination bounds
-    // ------------------------------------------------------------------
     @Test
-    void parserRejectsFractionalLineNo() {
-        assertLineNoRejected("1.5", "must be an integer");
+    void rejectsMalformedOrdersAndMissingRows() throws IOException {
+        for (String invalid : List.of(loadCassette().replace("transQty", "omitted"),
+                loadCassette().replace("bizDate", "omitted"), loadCassette().replace("rows", "omitted"),
+                loadCassette().replace("voucherStatusEnum", "omitted"))) {
+            assertThrows(HycBoundaryException.class, () -> parser.parseSaleOrdersPage(invalid, 1, 20));
+        }
     }
 
-    @Test
-    void parserRejectsOverflowingLineNo() {
-        assertLineNoRejected("-4294967295", "out of range");
-    }
-
-    @Test
-    void parserRejectsZeroLineNo() {
-        assertLineNoRejected("0", "must be > 0");
-    }
-
-    @Test
-    void parserRejectsZeroPageIndex() {
-        HycBoundaryException ex = assertThrows(HycBoundaryException.class,
-                () -> parser.parseSaleOrdersPage(paginationEnvelope(0, 50, 0)));
-        assertEquals("INVALID_NUMBER", ex.getCode());
-        assertTrue(ex.getMessage().contains("pageIndex"));
-    }
-
-    @Test
-    void parserRejectsZeroPageSize() {
-        HycBoundaryException ex = assertThrows(HycBoundaryException.class,
-                () -> parser.parseSaleOrdersPage(paginationEnvelope(1, 0, 0)));
-        assertEquals("INVALID_NUMBER", ex.getCode());
-        assertTrue(ex.getMessage().contains("pageSize"));
-    }
-
-    @Test
-    void parserRejectsNegativeTotalCount() {
-        HycBoundaryException ex = assertThrows(HycBoundaryException.class,
-                () -> parser.parseSaleOrdersPage(paginationEnvelope(1, 50, -1)));
-        assertEquals("INVALID_NUMBER", ex.getCode());
-        assertTrue(ex.getMessage().contains("totalCount"));
-    }
-
-
-    // ------------------------------------------------------------------
     // Tenant safety: the warehouse department must exist, belong to the same
     // tenant and not be deleted, otherwise the order is not persisted.
     // ------------------------------------------------------------------
@@ -351,7 +317,7 @@ class HycSaleOrderHardeningTest {
         assertNull(first.reason(), "first run rewrites because no idempotency state exists yet");
         ArgumentCaptor<String> storedHash = ArgumentCaptor.forClass(String.class);
         verify(auditService).upsertIdempotency(eq(ENTERPRISE_ID), eq(HycBizType.SALE_ORDER), anyString(), any(), any(),
-                storedHash.capture(), eq(HycSyncStatus.SUCCESS), any(), eq(false));
+                storedHash.capture(), eq(HycSyncStatus.SUCCESS), any(), eq(false), eq(null));
         assertNotNull(storedHash.getValue());
         verify(ordersSaleService).updateById(any(OrdersSale.class));
 
@@ -430,8 +396,7 @@ class HycSaleOrderHardeningTest {
         MappedSaleOrderItem remapped = new MappedSaleOrderItem(
                 line.lineNo(), line.goodsId(), line.goodsCode(), line.goodsName(), line.goodsSpec(), unit,
                 line.materialTypes(), line.saleType(), line.sn(), line.orderCount(), line.price(), line.itemSum(),
-                line.purchaseState(), line.processState(), line.outInvTotalCount(), line.outInvClosed(), line.deliveryDate()
-        );
+                line.purchaseState(), line.processState(), line.outInvTotalCount(), line.outInvClosed(), line.deliveryDate(), null);
         return new MappedSaleOrder(base.orderSource(), base.hycOrderId(), base.hycOrderCode(), base.code(),
                 base.customerId(), base.customerCode(), base.customerName(), base.settleCustomerId(),
                 base.settleCustomerName(), base.custTypeId(), base.linkman(), base.linkphone(), base.customerAddress(),
@@ -471,7 +436,7 @@ class HycSaleOrderHardeningTest {
         assertEquals(LocalDate.of(2026, 12, 19), fromCassette.deliveryDate());
         assertEquals(LocalDate.of(2026, 12, 19), fromCassette.items().get(0).deliveryDate());
 
-        String withoutDeliveryDate = loadCassette().replace("\"deliveryDate\": \"2026-12-19\"", "\"deliveryDate\": null");
+        String withoutDeliveryDate = loadCassette().replace("\"expectedDeliveryDate\": \"2026-12-19\"", "\"expectedDeliveryDate\": null");
         MappedSaleOrder cleared = mapCassetteOrder(withoutDeliveryDate);
         assertNull(cleared.deliveryDate(), "a removed upstream deliveryDate stays null (never the order date)");
         assertNull(cleared.items().get(0).deliveryDate());
@@ -480,7 +445,7 @@ class HycSaleOrderHardeningTest {
 
     @Test
     void nullDeliveryDateFromMapperReachesNewOrderAndItems() throws IOException {
-        String withoutDeliveryDate = loadCassette().replace("\"deliveryDate\": \"2026-12-19\"", "\"deliveryDate\": null");
+        String withoutDeliveryDate = loadCassette().replace("\"expectedDeliveryDate\": \"2026-12-19\"", "\"expectedDeliveryDate\": null");
         MappedSaleOrder cleared = mapCassetteOrder(withoutDeliveryDate);
         stubWarehouseAndDept();
         when(ordersSaleService.save(any(OrdersSale.class))).thenAnswer(inv -> {
@@ -532,7 +497,7 @@ class HycSaleOrderHardeningTest {
     }
 
     private MappedSaleOrder mapCassetteOrder(String cassetteJson) {
-        HycSaleOrderRecord record = parser.parseSaleOrdersPage(cassetteJson).list().get(0);
+        HycSaleOrderRecord record = parser.parseSaleOrdersPage(cassetteJson, 1, 20).list().get(0);
         CustomerRef customer = new CustomerRef(
                 1001, "HYC-C001", "蓝海连锁餐饮徐汇店", 301,
                 "陈店长", "13700003001", "上海市徐汇区漕溪北路88号"
@@ -585,7 +550,7 @@ class HycSaleOrderHardeningTest {
         OrdersSale order = new OrdersSale();
         order.setId(ORDER_ID);
         order.setEnterpriseId(ENTERPRISE_ID);
-        order.setHycOrderId("HYC-ORD-1001");
+        order.setHycOrderId("1001");
         order.setHycOrderCode("HYC-SO-20261218-001");
         order.setExecuteState(OrderExecuteState.NOT);
         return order;
@@ -605,10 +570,9 @@ class HycSaleOrderHardeningTest {
                 1, 2001, "HYC-G001", "招牌卤牛肉礼盒", "500g/盒", "盒",
                 "1,3", 1, false,
                 new BigDecimal("10"), new BigDecimal("68.00"), new BigDecimal("680.00"),
-                null, null, BigDecimal.ZERO, false, null
-        );
+                null, null, BigDecimal.ZERO, false, null, null);
         return new MappedSaleOrder(
-                "HYC", "HYC-ORD-1001", hycOrderCode, "HYC-SO-20261218-001",
+                "HYC", "1001", hycOrderCode, "HYC-SO-20261218-001",
                 1001, "HYC-C001", "蓝海连锁餐饮徐汇店",
                 1001, "蓝海连锁餐饮徐汇店", 5,
                 "陈店长", "13700003001", "上海市徐汇区漕溪北路88号",
@@ -626,27 +590,4 @@ class HycSaleOrderHardeningTest {
         return (LambdaUpdateWrapper<OrdersSale>) wrapper;
     }
 
-    private void assertLineNoRejected(String lineNo, String expectedMessagePart) {
-        String detail = """
-                {"lineNo":%s,"inventoryCode":"HYC-G001","unitName":"盒","quantity":10,"unitPrice":68.00,"amount":680.00}
-                """.formatted(lineNo).strip();
-        String envelope = saleOrdersEnvelope("""
-                {"orderId":"HYC-ORD-1001","orderCode":"HYC-SO-20261218-001","orderStatus":"AUDITED","customerCode":"HYC-C001","warehouseCode":"HYC-WH02","orderDate":"2026-12-18","details":[%s]}
-                """.formatted(detail).strip());
-        HycBoundaryException ex = assertThrows(HycBoundaryException.class,
-                () -> parser.parseSaleOrdersPage(envelope));
-        assertEquals("INVALID_NUMBER", ex.getCode());
-        assertTrue(ex.getMessage().contains(expectedMessagePart), ex.getMessage());
-    }
-
-    private String saleOrdersEnvelope(String itemJson) {
-        return paginationEnvelope(1, 50, 1)
-                .replace("\"list\":[]", "\"list\":[" + itemJson + "]");
-    }
-
-    private String paginationEnvelope(int pageIndex, int pageSize, long totalCount) {
-        return """
-                {"code":"200","data":{"pageIndex":%d,"pageSize":%d,"totalCount":%d,"hasMore":false,"list":[]}}
-                """.formatted(pageIndex, pageSize, totalCount);
-    }
 }

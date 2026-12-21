@@ -33,6 +33,11 @@ const {
   triggeringScope,
   configForm,
   configRules,
+  authStatus,
+  secretFields,
+  refreshAuth,
+  resendTicket,
+  verifyOutbound,
   appSecretPlaceholder,
   lastSyncTimestamps,
   testResult,
@@ -118,6 +123,26 @@ const lansValuePlaceholder = computed(() => getMappingValuePlaceholder(mappingFo
                   </el-form-item>
                 </el-col>
                 <el-col :span="12">
+                  <el-form-item label="授权模式">
+                    <el-select v-model="configForm.tokenMode" class="w-full">
+                      <el-option label="自动判断（AUTO）" value="AUTO" />
+                      <el-option label="高安全级别（TICKET）" value="TICKET" />
+                      <el-option label="软证书（CERTIFICATE）" value="CERTIFICATE" />
+                      <el-option label="静态令牌（STATIC）" value="STATIC" />
+                    </el-select>
+                  </el-form-item>
+                </el-col>
+                <el-col v-for="field in secretFields" :key="field.key" :span="12">
+                  <el-form-item :label="field.label">
+                    <el-input
+                      v-model="configForm[field.key]"
+                      type="password"
+                      show-password
+                      autocomplete="new-password"
+                      :placeholder="field.placeholder" />
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
                   <el-form-item label="适配器模式" prop="adapterMode">
                     <el-select v-model="configForm.adapterMode" class="w-full">
                       <el-option
@@ -190,6 +215,18 @@ const lansValuePlaceholder = computed(() => getMappingValuePlaceholder(mappingFo
                 </el-col>
               </el-row>
 
+              <el-alert
+                v-if="configForm.syncSaleOutbound"
+                type="warning"
+                :closable="false"
+                title="仅适用于已完成出库的普通销售、不开票、无折扣单据。请核实账套、计价和税率后启用。" />
+              <el-form-item v-if="configForm.syncSaleOutbound" label="出库起算时间">
+                <el-date-picker
+                  v-model="configForm.outboundEnabledFrom"
+                  type="datetime"
+                  value-format="YYYY-MM-DD HH:mm:ss"
+                  placeholder="仅回写此时及以后的单据" />
+              </el-form-item>
               <el-divider content-position="left">定时调度 (Cron)</el-divider>
               <el-row :gutter="16">
                 <el-col :span="8">
@@ -220,6 +257,42 @@ const lansValuePlaceholder = computed(() => getMappingValuePlaceholder(mappingFo
               </el-form-item>
             </el-form>
 
+            <el-descriptions v-if="authStatus" title="已保存配置的授权状态" :column="2" border class="mb-4">
+              <template #extra>
+                <el-button size="small" @click="refreshAuth">刷新状态</el-button>
+                <el-button size="small" @click="resendTicket">主动重推 appTicket</el-button>
+              </template>
+              <el-descriptions-item label="授权"
+                >{{ authStatus.tokenMode }} · {{ authStatus.ready ? "就绪" : "未就绪" }}</el-descriptions-item
+              >
+              <el-descriptions-item label="appTicket"
+                >{{ authStatus.ticketFresh ? "有效" : "未收到或已过期" }}
+                {{ authStatus.ticketAt }}</el-descriptions-item
+              >
+              <el-descriptions-item label="回调路径">{{ authStatus.ticketCallbackPath }}</el-descriptions-item>
+              <el-descriptions-item label="令牌"
+                >访问 {{ authStatus.accessTokenValid ? "有效" : "不可用" }} · 刷新
+                {{ authStatus.refreshTokenValid ? "有效" : "不可用" }}</el-descriptions-item
+              >
+              <el-descriptions-item v-if="authStatus.configHint || authStatus.lastErrorCode" label="诊断">{{
+                authStatus.configHint || authStatus.lastErrorCode
+              }}</el-descriptions-item>
+            </el-descriptions>
+            <el-steps
+              v-if="testResult"
+              simple
+              class="mb-3"
+              :active="
+                testResult.ok
+                  ? 4
+                  : Math.max(0, ['CONFIG', 'TOKEN', 'BOOK', 'PROBE'].indexOf(testResult.stage || 'CONFIG'))
+              "
+              finish-status="success"
+              process-status="error">
+              <el-step title="配置" /><el-step title="鉴权" />
+              <el-step title="账套诊断" :status="testResult.bookVerified === false ? 'error' : undefined" />
+              <el-step title="商品探针" />
+            </el-steps>
             <el-alert
               v-if="testResult"
               class="mb-4 max-w-4xl"
@@ -231,7 +304,11 @@ const lansValuePlaceholder = computed(() => getMappingValuePlaceholder(mappingFo
                   ? `连接测试通过（模式: ${testResult.adapterMode || '-'}，耗时: ${testResult.latencyMs}ms）`
                   : `连接测试失败（模式: ${testResult.adapterMode || '-'}，耗时: ${testResult.latencyMs}ms）`
               "
-              :description="testResult.message"
+              :description="
+                [testResult.tokenMode, testResult.stage, testResult.errorCode, testResult.message, testResult.hint]
+                  .filter(Boolean)
+                  .join(' · ')
+              "
               @close="testResult = null" />
 
             <el-divider content-position="left">手动触发同步</el-divider>
@@ -294,6 +371,7 @@ const lansValuePlaceholder = computed(() => getMappingValuePlaceholder(mappingFo
                     <el-tag size="small" type="info" effect="plain">{{ row.skipped }}</el-tag>
                   </template>
                 </el-table-column>
+                <el-table-column prop="verifyRequired" label="待核对" width="100" align="center" />
                 <el-table-column prop="failed" label="失败数" width="110" align="center">
                   <template #default="{ row }">
                     <el-tag size="small" :type="row.failed > 0 ? 'danger' : 'info'" effect="plain">
@@ -476,6 +554,16 @@ const lansValuePlaceholder = computed(() => getMappingValuePlaceholder(mappingFo
                 <el-descriptions-item label="已回写数量">
                   {{ reconcileReport.outboundWriteback.writtenBackCount }}
                 </el-descriptions-item>
+                <el-descriptions-item label="待核对">
+                  <el-button
+                    v-for="code in reconcileReport.outboundWriteback.verifyRequiredCodes"
+                    :key="code"
+                    link
+                    type="primary"
+                    @click="verifyOutbound(code)"
+                    >{{ code }} 查询核对</el-button
+                  >
+                </el-descriptions-item>
                 <el-descriptions-item label="待回写/失败单号">
                   <template v-if="reconcileReport.outboundWriteback.pendingOrFailedCodes.length > 0">
                     <el-tag
@@ -555,7 +643,14 @@ const lansValuePlaceholder = computed(() => getMappingValuePlaceholder(mappingFo
             <el-table-column label="操作" width="90" align="center" fixed="right">
               <template #default="{ row }">
                 <el-button
-                  v-if="row.status === 'FAILED'"
+                  v-if="row.status === 'VERIFY_REQUIRED'"
+                  link
+                  type="primary"
+                  @click="verifyOutbound(row.bizKey)">
+                  查询核对
+                </el-button>
+                <el-button
+                  v-else-if="row.status === 'FAILED' && row.bizKey"
                   type="primary"
                   link
                   size="small"

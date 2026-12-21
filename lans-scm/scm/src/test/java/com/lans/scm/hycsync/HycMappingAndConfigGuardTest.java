@@ -242,7 +242,7 @@ class HycMappingAndConfigGuardTest {
         HycOutboundWritebackService outboundWritebackService = mock(HycOutboundWritebackService.class);
         HycSyncOrchestrator orchestrator = new HycSyncOrchestrator(
                 configService, masterDataSyncService, saleOrderSyncService, outboundWritebackService,
-                mock(HycSyncAuditService.class), mock(HycClientRouter.class));
+                mock(HycSyncAuditService.class));
 
         HycSyncConfig config = enabledConfig();
         config.setEnabled(false);
@@ -262,7 +262,7 @@ class HycMappingAndConfigGuardTest {
         HycOutboundWritebackService outboundWritebackService = mock(HycOutboundWritebackService.class);
         HycSyncOrchestrator orchestrator = new HycSyncOrchestrator(
                 configService, masterDataSyncService, saleOrderSyncService, outboundWritebackService,
-                mock(HycSyncAuditService.class), mock(HycClientRouter.class));
+                mock(HycSyncAuditService.class));
 
         HycSyncConfig config = enabledConfig();
         config.setSyncGoods(false);
@@ -282,7 +282,7 @@ class HycMappingAndConfigGuardTest {
         HycOutboundWritebackService outboundWritebackService = mock(HycOutboundWritebackService.class);
         HycSyncOrchestrator orchestrator = new HycSyncOrchestrator(
                 configService, masterDataSyncService, saleOrderSyncService, outboundWritebackService,
-                mock(HycSyncAuditService.class), mock(HycClientRouter.class));
+                mock(HycSyncAuditService.class));
 
         HycSyncConfig config = enabledConfig();
         config.setSyncGoods(false);
@@ -295,7 +295,7 @@ class HycMappingAndConfigGuardTest {
                 .thenReturn(HycSyncSummary.empty());
         when(saleOrderSyncService.syncSaleOrders(anyInt(), any(), any(), any(), anyBoolean()))
                 .thenReturn(HycSyncSummary.empty());
-        when(outboundWritebackService.syncOutboundWritebacks(anyInt(), any(), any()))
+        when(outboundWritebackService.syncOutboundWritebacks(anyInt(), any(), any(), any()))
                 .thenReturn(HycSyncSummary.empty());
 
         Map<String, Object> results = orchestrator.trigger(7, HycSyncScope.ALL, false);
@@ -305,7 +305,7 @@ class HycMappingAndConfigGuardTest {
         verify(masterDataSyncService, times(1)).syncWarehouses(anyInt(), any(), any(), any());
         verify(masterDataSyncService, times(1)).syncCustomers(anyInt(), any(), any(), any());
         verify(saleOrderSyncService, times(1)).syncSaleOrders(anyInt(), any(), any(), any(), anyBoolean());
-        verify(outboundWritebackService, times(1)).syncOutboundWritebacks(anyInt(), any(), any());
+        verify(outboundWritebackService, never()).syncOutboundWritebacks(anyInt(), any(), any(), any());
 
         @SuppressWarnings("unchecked")
         Map<String, Map<String, Object>> details = (Map<String, Map<String, Object>>) results.get("details");
@@ -367,7 +367,7 @@ class HycMappingAndConfigGuardTest {
                 new Rule(HycMappingType.GOODS_USAGE, "销售", "3,4", true)
         ));
         HycGoodsRecord record = new HycGoodsRecord("HYC-G1", "货品A", null, null, "盒", "糕点",
-                List.of("销售", "耗用"), null, HycRecordStatus.ENABLED, "2026-12-18 10:00:00");
+                List.of("销售", "耗用"), null, HycRecordStatus.ENABLED, "2026-12-18 10:00:00", false);
 
         MappedModels.MappedGoods mapped = HycDomainMapper.mapGoods(record, table);
 
@@ -389,7 +389,7 @@ class HycMappingAndConfigGuardTest {
         HycMappingTable table = service.loadMappingTable(7);
         // map
         HycGoodsRecord record = new HycGoodsRecord("HYC-G1", "货品A", null, null, "盒", "糕点",
-                List.of("销售"), null, HycRecordStatus.ENABLED, "2026-12-18 10:00:00");
+                List.of("销售"), null, HycRecordStatus.ENABLED, "2026-12-18 10:00:00", false);
         MappedModels.MappedGoods mapped = HycDomainMapper.mapGoods(record, table);
 
         assertEquals("3,4", saved.getValue().getLansValue());
@@ -505,11 +505,9 @@ class HycMappingAndConfigGuardTest {
         // Identity rules stay stable (approval baseline for the outbound push).
         assertEquals("盒", defaults.resolveOutboundUnit("盒"));
         assertEquals("桶", defaults.resolveOutboundUnit(" 桶 "));
-        // Ambiguous aliases resolve to one canonical HYC name.
-        assertEquals("千克", defaults.resolveOutboundUnit("kg"));
-        assertEquals("克", defaults.resolveOutboundUnit("g"));
-        assertEquals("升", defaults.resolveOutboundUnit("L"));
-        assertEquals("毫升", defaults.resolveOutboundUnit("ml"));
+        for (String ambiguous : List.of("kg", "g")) {
+            assertThrows(HycSyncException.class, () -> defaults.resolveOutboundUnit(ambiguous));
+        }
         // A LANS name no rule produces is sent unchanged.
         assertEquals("托盘", defaults.resolveOutboundUnit("托盘"));
         assertNull(defaults.resolveOutboundUnit(null));
@@ -526,7 +524,7 @@ class HycMappingAndConfigGuardTest {
         assertEquals("箱", table.resolveUnit("外箱"));
         assertEquals("外箱", table.resolveOutboundUnit("箱"));
         // A disabled alias is no longer a reverse candidate.
-        assertEquals("千克", table.resolveOutboundUnit("kg"));
+        assertThrows(HycSyncException.class, () -> table.resolveOutboundUnit("kg"));
     }
 
     // ------------------------------------------------------------------
@@ -548,7 +546,7 @@ class HycMappingAndConfigGuardTest {
                                              HycSyncAuditService auditService) {
         return new HycSyncOrchestrator(
                 configService, masterDataSyncService, saleOrderSyncService, outboundWritebackService,
-                auditService, router);
+                auditService);
     }
 
     private HycSyncLog goodsLog() {
@@ -623,7 +621,6 @@ class HycMappingAndConfigGuardTest {
                 mappingMapper,
                 new HycConfigValidator(),
                 mock(HycSecretCipher.class),
-                mock(HycClientRouter.class)
-        );
+                mock(HycClientRouter.class), null, null, null);
     }
 }

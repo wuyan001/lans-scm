@@ -1,33 +1,47 @@
 {
-  "code": "200",
-  "message": "success",
+  "success": true,
+  "code": "openapi.e0000",
   "data": {
-    "pageIndex": 1,
-    "pageSize": 50,
-    "totalCount": 2,
-    "hasMore": false,
-    "list": [
+    "totalPage": 1,
+    "total": 2,
+    "rows": [
       {
-        "customerCode": "HYC-C001",
-        "customerName": "蓝海连锁餐饮徐汇店",
-        "customerClass": "连锁门店",
-        "linkman": "陈店长",
-        "mobile": "13700003001",
-        "address": "上海市徐汇区漕溪北路88号",
-        "remark": "每日早配",
-        "status": "ENABLED",
-        "updatedAt": "2026-12-18 09:40:00"
+        "code": "HYC-C001",
+        "name": "蓝海连锁餐饮徐汇店",
+        "statusEnum": {
+          "label": "启用"
+        },
+        "lastUpdatedStamp": "2026-12-18 09:40:00",
+        "partyRoleTypeId": 100001,
+        "partyCategory": {
+          "name": "连锁门店"
+        },
+        "custVendorContactList": [
+          {
+            "contactName": "陈店长",
+            "mobile": "13700003001",
+            "address1": "上海市徐汇区漕溪北路88号"
+          }
+        ]
       },
       {
-        "customerCode": "HYC-C002",
-        "customerName": "星辰团餐供应链客户",
-        "customerClass": "团餐大客户",
-        "linkman": "林采购",
-        "mobile": "13700003002",
-        "address": "杭州市余杭区文一西路168号",
-        "remark": "月结客户",
-        "status": "ENABLED",
-        "updatedAt": "2026-12-18 09:42:00"
+        "code": "HYC-C002",
+        "name": "星辰团餐供应链客户",
+        "statusEnum": {
+          "label": "启用"
+        },
+        "lastUpdatedStamp": "2026-12-18 09:42:00",
+        "partyRoleTypeId": 100400,
+        "partyCategory": {
+          "name": "团餐大客户"
+        },
+        "custVendorContactList": [
+          {
+            "contactName": "林采购",
+            "mobile": "13700003002",
+            "address1": "杭州市余杭区文一西路168号"
+          }
+        ]
       }
     ]
   }

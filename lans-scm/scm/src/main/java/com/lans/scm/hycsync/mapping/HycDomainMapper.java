@@ -21,6 +21,11 @@ public final class HycDomainMapper {
     }
 
     public static MappedGoods mapGoods(HycGoodsRecord record, HycMappingTable table) {
+        if (record.usages() == null || record.usages().isEmpty()) {
+            throw new HycSyncException("GOODS_USAGE_EMPTY",
+                    "Goods " + record.inventoryCode() + " carries no usage flag; enable at least one of "
+                            + "isSalable/isPurchasable/isMadeBySelf/isConsumedByProd in Chanjet");
+        }
         TreeSet<Integer> typeCodes = new TreeSet<>();
         for (String usage : record.usages()) {
             String mapped = table.lookup(HycMappingType.GOODS_USAGE, usage)
@@ -164,6 +169,8 @@ public final class HycDomainMapper {
                 countBcp = countBcp.add(detail.quantity());
             } else if (goods.saleType() == SaleTypes.GIFT) {
                 countGift = countGift.add(detail.quantity());
+            } else if (detail.freeGift()) {
+                countGift = countGift.add(detail.quantity());
             }
             sum = sum.add(detail.amount());
 
@@ -186,7 +193,8 @@ public final class HycDomainMapper {
                     processState,
                     BigDecimal.ZERO,
                     false,
-                    deliveryDate
+                    deliveryDate,
+                    detail.hycOrderDetailId()
             ));
         }
 
@@ -225,6 +233,10 @@ public final class HycDomainMapper {
         );
     }
 
+    /**
+     * Internal outbound model. The unit is resolved with the reverse (LANS → HYC) resolver, which
+     * is strict: an ambiguous reverse mapping is an error, never a guess.
+     */
     public static HycSaleOutboundPushRequest buildOutboundPushRequest(
             String bookId,
             OutboundHeaderRef header,
@@ -235,23 +247,31 @@ public final class HycDomainMapper {
                 .map(line -> new HycSaleOutboundDetailPushRequest(
                         line.inventoryCode(),
                         line.warehouseCode(),
-                        // Outbound goes LANS -> HYC, so the unit is resolved with
-                        // the reverse (LANS name -> HYC name) resolver.
                         table.resolveOutboundUnit(line.unitName()),
                         line.quantity(),
                         line.unitPrice(),
-                        line.amount()
+                        line.amount(),
+                        line.unitPrice(),
+                        BigDecimal.ONE,
+                        line.taxPct() == null ? BigDecimal.ZERO : line.taxPct(),
+                        line.lotNo(),
+                        line.serialNos(),
+                        line.refVoucherDetailId(),
+                        line.freeGift()
                 ))
                 .toList();
         return new HycSaleOutboundPushRequest(
                 bookId,
                 header.outboundCode(),
-                header.outboundCode(),
                 header.lansSaleOrderCode(),
                 header.hycOrderId(),
                 header.hycOrderCode(),
                 header.customerCode(),
+                header.billToCustomerCode(),
+                header.warehouseCode(),
+                header.departmentCode(),
                 header.billDate().toString(),
+                header.comments(),
                 details
         );
     }
