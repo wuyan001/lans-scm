@@ -27,6 +27,7 @@ unpackage/
 
 # ===== 日志与缓存 =====
 *.log
+*.sql
 logs/
 .eslintcache
 .stylelintcache
