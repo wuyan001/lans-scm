@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { useInventoryItems } from "./tabhook";
-import AddFill from "@iconify-icons/ri/add-circle-line";
-import { computed, onMounted, reactive, ref } from "vue";
+import { onMounted, ref } from "vue";
 import { message } from "@/utils/message";
-import { getList, http_get, http_get_array, http_get_array_page, http_post } from "@/api/system";
+import { http_get, http_get_array, http_post } from "@/api/system";
 import { handleTree } from "@/utils/tree";
-import dayjs from "dayjs";
-import type { PaginationProps } from "@pureadmin/table";
+import { openInventoryFlowDialog } from "@/views/datasync/components/openinventoryflowdialog";
 
 const tabRef = ref();
 const {
@@ -103,58 +101,6 @@ const bindGoodsBatch = () => {
     message("请选择商品类别", { type: "warning" });
   }
 };
-const dialogTableVisible = ref(false);
-const list_flow_detail = ref([]);
-//流水的时间
-const start_date = dayjs().add(-1, "month").format("YYYY-MM-DD");
-const end_date = dayjs().format("YYYY-MM-DD");
-const form = reactive({
-  date: [start_date, end_date] as [string, string]
-});
-const loading_flow = ref(false);
-const pagination = reactive<PaginationProps>({
-  currentPage: 1,
-  pageSize: 50,
-  pageSizes: [50, 100, 200],
-  total: 0,
-  small: true
-});
-const curr_inventory_itemId = ref();
-const openFlowDetail = inventoryItemId => {
-  //1.先请求流水
-  curr_inventory_itemId.value = inventoryItemId;
-  dialogTableVisible.value = true;
-  getFlowDetail();
-};
-const getFlowDetail = () => {
-  loading_flow.value = true;
-  http_get_array_page("/inventoryFlower/listGoodsFlowerByInventoryItemId", {
-    inventoryItemId: curr_inventory_itemId.value,
-    startDate: form.date[0],
-    endDate: form.date[1],
-    currPage: pagination.currentPage,
-    pageSize: pagination.pageSize
-  })
-    .then(res => {
-      if (res.code == 200) {
-        list_flow_detail.value = res.data.records;
-        pagination.total = res.data.total;
-        pagination.pageSize = res.data.size;
-      }
-    })
-    .finally(() => {
-      loading_flow.value = false;
-    });
-};
-function onSizeChange(val) {
-  pagination.pageSize = val;
-  getFlowDetail();
-}
-
-const onCurrentChange = val => {
-  pagination.currentPage = val;
-  getFlowDetail();
-};
 </script>
 
 <template>
@@ -214,76 +160,16 @@ const onCurrentChange = val => {
       :columns="columns"
       :paginationSmall="true"
       @selection-change="handleSelectionChange">
-      <template #operation="{ row, size }">
+      <template #operation="{ row }">
         <el-popconfirm :title="`是否确认要重新定义名称为${row.goods?.name}的这条数据`" @confirm="unBindGoods(row)">
           <template #reference>
             <el-button class="reset-margin" link type="primary" size="small"> 解绑 </el-button>
           </template>
         </el-popconfirm>
-        <el-button class="reset-margin" link type="primary" size="small" @click="openFlowDetail(row.id)">
+        <el-button class="reset-margin" link type="primary" size="small" @click="openInventoryFlowDialog(row.id)">
           流水
         </el-button>
       </template>
     </pure-table>
-
-    <el-dialog v-model="dialogTableVisible" title="流水" draggable>
-      <div class="p-2">
-        <!--        增加一个时间过滤-->
-        <el-form ref="formRef" inline :model="form">
-          <el-form-item label="业务时间：" prop="createTime">
-            <el-date-picker
-              v-model="form.date"
-              type="daterange"
-              style="width: 260px"
-              size="small"
-              :clearable="false"
-              range-separator="到"
-              format="YYYY-MM-DD"
-              value-format="YYYY-MM-DD"
-              start-placeholder="起始时间"
-              end-placeholder="结束时间" />
-          </el-form-item>
-          <el-form-item>
-            <el-button size="small" type="primary" @click="getFlowDetail">查询</el-button>
-          </el-form-item>
-        </el-form>
-
-        <el-table :data="list_flow_detail" border>
-          <el-table-column type="index" label="序号" width="60" align="center" />
-          <el-table-column property="goodsName" label="名称" show-overflow-tooltip width="150" />
-          <el-table-column property="goodsSpec" label="规格" width="80" show-overflow-tooltip />
-          <el-table-column property="goodsUnit" label="单位" align="center" />
-          <!--          <el-table-column property="count" label="数量" />-->
-          <el-table-column label="入库数量" width="100" align="center">
-            <template #default="{ row }">
-              <span v-if="row.afterStoreCount > row.beforeStoreCount">{{ row.count }}</span>
-              <span v-else />
-            </template>
-          </el-table-column>
-          <el-table-column property="count" label="出库数量" width="100" align="center">
-            <template #default="{ row }">
-              <span v-if="row.beforeStoreCount > row.afterStoreCount">{{ row.count }}</span>
-              <span v-else />
-            </template>
-          </el-table-column>
-          <el-table-column property="afterStoreCount" label="结余" align="center" />
-          <el-table-column property="typeStr" label="类型" show-overflow-tooltip />
-          <el-table-column property="triggerSource" label="往来单位" width="100" show-overflow-tooltip />
-          <el-table-column property="createTime" label="时间" width="100" show-overflow-tooltip />
-        </el-table>
-        <div class="flex justify-center">
-          <el-pagination
-            v-model:current-page="pagination.currentPage"
-            v-model:page-size="pagination.pageSize"
-            style="margin-top: 8px"
-            :page-sizes="pagination.pageSizes"
-            size="small"
-            layout="sizes, prev, pager, next"
-            :total="pagination.total"
-            @size-change="onSizeChange"
-            @current-change="onCurrentChange" />
-        </div>
-      </div>
-    </el-dialog>
   </div>
 </template>

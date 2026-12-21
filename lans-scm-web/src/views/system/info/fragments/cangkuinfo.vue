@@ -149,10 +149,10 @@ const dialog_submit = () => {
         <el-form-item label="名称" prop="inventoryName">
           <el-input v-model="editFormData.inventoryName" clearable placeholder="请输入名称" />
         </el-form-item>
-        <el-form-item label="联系人">
+        <el-form-item label="联系人" prop="linkman">
           <el-input v-model="editFormData.linkman" clearable placeholder="请输入联系人" />
         </el-form-item>
-        <el-form-item label="电话">
+        <el-form-item label="电话" prop="mobile">
           <el-input v-model="editFormData.mobile" clearable placeholder="请输入电话" />
         </el-form-item>
       </el-form>

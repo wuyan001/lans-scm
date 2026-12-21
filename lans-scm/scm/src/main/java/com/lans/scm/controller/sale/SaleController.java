@@ -344,7 +344,27 @@ public class SaleController {
         List<OrderItemSale> list_sn_out = list.stream().filter(item -> item.isSn() && item.getOutInvTotalCount().compareTo(BigDecimal.ZERO) > 0).toList();
         for (OrderItemSale itemSale : list_sn_out) {
             List<OrderItemSaleOut> list_out = orderItemSaleinvoutService.lambdaQuery().eq(OrderItemSaleOut::getSaleItemId, itemSale.getId()).list();
-            List<String> list_serical_codes = list_out.stream().filter(item -> item.getSerialCodes() != null).flatMap(item -> Arrays.stream(item.getSerialCodes().split(","))).toList();
+            List<String> list_serical_codes = new ArrayList<>();
+            for (OrderItemSaleOut itemOut : list_out) {
+                if (StrUtil.isEmptyIfStr(itemOut.getSerialCodes())) {
+                    continue;
+                }
+                //剔除已退货的序列号---原serialCodes保持不变
+                Set<String> returned_codes = new HashSet<>();
+                if (StrUtil.isNotEmpty(itemOut.getReturnSerialCodes())) {
+                    for (String code : itemOut.getReturnSerialCodes().split(",")) {
+                        if (StrUtil.isNotEmpty(code.trim())) {
+                            returned_codes.add(code.trim());
+                        }
+                    }
+                }
+                for (String code : itemOut.getSerialCodes().split(",")) {
+                    String serialCode = code.trim();
+                    if (StrUtil.isNotEmpty(serialCode) && !returned_codes.contains(serialCode)) {
+                        list_serical_codes.add(serialCode);
+                    }
+                }
+            }
             itemSale.setList_serial_product_codes(list_serical_codes);
         }
 
@@ -470,6 +490,25 @@ public class SaleController {
         //依据时间倒序排序
         list_result.sort(Comparator.comparing(OrderItemSale::getCreateTime).reversed());
         return Result.success(list_result);
+    }
+
+    /**
+     * 依据销售订单id集合(英文逗号分隔)查询销售订单列表
+     */
+    @GetMapping("/getOrdersByIds")
+    public Result getOrdersByIds(String orderSaleIds) {
+        if (StrUtil.isEmptyIfStr(orderSaleIds)) {
+            return Result.error("销售订单ID不可为空");
+        }
+        List<Long> list_ids = Arrays.stream(orderSaleIds.split(","))
+                .filter(id -> !StrUtil.isEmptyIfStr(id.trim()))
+                .map(id -> Long.valueOf(id.trim()))
+                .toList();
+        List<OrdersSale> list = ordersSaleService.lambdaQuery()
+                .eq(OrdersSale::getEnterpriseId, LansTools.getEnterPriseId())
+                .in(OrdersSale::getId, list_ids)
+                .list();
+        return Result.success(list);
     }
 }
 

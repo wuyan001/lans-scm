@@ -1,5 +1,5 @@
 import { onMounted, ref, reactive, h, onBeforeMount, onBeforeUnmount } from "vue";
-import { http_get_array_page } from "@/api/system";
+import { http_get, http_get_array_page } from "@/api/system";
 import dayjs from "dayjs";
 import type { PaginationProps } from "@pureadmin/table";
 import { addDialog } from "@/components/ReDialog";
@@ -9,7 +9,7 @@ import { useDetail } from "@/utils/routerskip";
 
 export function useHook() {
   const list_data = ref([]);
-  const { toDetail, router } = useDetail();
+  const { toDetail } = useDetail();
 
   const columns: TableColumnList = [
     {
@@ -59,6 +59,18 @@ export function useHook() {
       prop: "sum",
       width: 120,
       sortable: true
+    },
+    {
+      label: "退货数量",
+      slot: "returnCount",
+      width: 110,
+      align: "center"
+    },
+    {
+      label: "换货数量",
+      slot: "exchangeCount",
+      width: 110,
+      align: "center"
     },
     {
       label: "联系电话",
@@ -115,6 +127,20 @@ export function useHook() {
     pagination.total = data.total;
     pagination.pageSize = data.size;
     loading.value = false;
+    loadExchangeCounts();
+  };
+  //批量回填各出库单换货单数量
+  const loadExchangeCounts = async () => {
+    const ids = (list_data.value || []).map(item => item.id);
+    if (ids.length == 0) return;
+    const res: any = await http_get("/saleExchange/listOutExchangeCounts", {
+      orderoutinvIds: ids.join(",")
+    }).catch(err => err);
+    if (res?.code != 200) return;
+    const map_count = res.data || {};
+    list_data.value.forEach(item => {
+      item.exchangeCount = Number(map_count[String(item.id)] ?? 0);
+    });
   };
   const ref_dialog = ref();
   const openSaleOrderDialog = () => {

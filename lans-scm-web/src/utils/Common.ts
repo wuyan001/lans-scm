@@ -1,5 +1,3 @@
-import { ref } from "vue";
-
 export const OrderType = {
   ALL: -1,
   SG: 1,
@@ -111,7 +109,12 @@ export const InventoryFlowType = {
   SALECHUKU: 6,
   PURCHASERUKU: 7,
   SCLLCK: 8,
-  SCRk: 9
+  SCRk: 9,
+  SALETUIHUO: 10,
+  LENDCHUKU: 11,
+  LENDRUKU: 12,
+  EXCHANGEIN: 13,
+  EXCHANGEOUT: 14
 };
 export const getInventoryFlowType = (type: number) => {
   if (type == InventoryFlowType.YSRK) {
@@ -132,6 +135,16 @@ export const getInventoryFlowType = (type: number) => {
     return "生产领料出库";
   } else if (type == InventoryFlowType.SCRk) {
     return "生产入库";
+  } else if (type == InventoryFlowType.SALETUIHUO) {
+    return "销售退货";
+  } else if (type == InventoryFlowType.LENDCHUKU) {
+    return "借出出库";
+  } else if (type == InventoryFlowType.LENDRUKU) {
+    return "借出归还入库";
+  } else if (type == InventoryFlowType.EXCHANGEIN) {
+    return "换货退回入库";
+  } else if (type == InventoryFlowType.EXCHANGEOUT) {
+    return "换货出库";
   } else {
     return "未知";
   }
@@ -236,7 +249,7 @@ export const getSaleType = (type: number) => {
   }
 };
 
-export function getType(type: number, state: number = null) {
+export function getType(type: number, _state: number = null) {
   if (type == OrderType.SG) {
     return "档口订货单";
   } else if (type == OrderType.CG) {

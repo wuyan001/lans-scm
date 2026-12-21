@@ -27,7 +27,6 @@ public interface InventoryItemsService extends IService<InventoryItems> {
     void updateCountByMdPd(long inventoryItemId, PdItem pdItem);
     void updateCountByMdYsRuKu(long mdId, OrderItemRuku rukuItem);
     void updateCountByPszxYsRuKu(long deptId, OrderItemRuku rukuItem);
-    void updateCountByPszxYsChuKu(long deptId, OrderItemChuku chukuItem);
     void updateCountByMdYsAutoChuKu(long mdId, OrderItemChuku chukuItem);
     void updateCountByMdPick(long mdId, OrderItemChuku chukuItem);
 

@@ -419,8 +419,13 @@ public class ReceiptController {
             order_out.setSum(order.getMoney());
             order_out.setCount(new BigDecimal(order.getItems().size()));
             order_out.setCountTotal((long) order.getItems().size());
-            order_out.setOrderSaleIds(order_sale_local.getId() + "");
-            order_out.setOrderSaleCodes(order_sale_local.getCode());
+//            order_out.setOrderSaleIds(order_sale_local.getId() + "");
+//            order_out.setOrderSaleCodes(order_sale_local.getCode());
+
+            order_out.setOrderSaleId(order_sale_local.getId());
+            order_out.setOrderSaleCode(order_sale_local.getCode());
+
+
             //设置客户
             order_out.setCustomerId(order_sale_local.getCustomerId());
             order_out.setSettleCustomerId(order_sale_local.getSettleCustomerId());//结算单位

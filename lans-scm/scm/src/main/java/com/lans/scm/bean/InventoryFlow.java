@@ -76,7 +76,7 @@ public class InventoryFlow implements Serializable {
     private String price;
 
     /**
-     * 
+     * 对应:InventoryFlowType
      */
     @TableField(value = "type")
     private Integer type;
@@ -124,6 +124,9 @@ public class InventoryFlow implements Serializable {
     @TableField(value = "goodsCode")
     private String goodsCode;
 
+    /**
+     * 触发引起的单据编号
+     */
     @TableField(value = "triggerOrderCode")
     private String triggerOrderCode;
 

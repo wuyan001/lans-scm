@@ -259,42 +259,7 @@ public class InventoryItemsServiceImpl extends ServiceImpl<InventoryItemsMapper,
         boolean b = inventoryFlowService.saveByYsRuKuItem(itemRuku, inventoryItems);
     }
 
-    @Override
-    public void updateCountByPszxYsChuKu(long deptId, OrderItemChuku itemChuku) {
-        //要出库--库存中必须有？？？
-        Inventory inventory = inventoryMapper.getById(itemChuku.getInventoryId());//门店只有一个仓库--其实itemRuku中就有inventoryId了
-        List<InventoryItems> list_inventory_items = inventoryItemsMapper.getByGoodsId(itemChuku.getInventoryId(), itemChuku.getGoodsId(), (int) deptId);
 
-        InventoryItems inventoryItems = null;
-        if (list_inventory_items.isEmpty()){
-            inventoryItems = new InventoryItems();
-            inventoryItems.setInventoryId(inventory.getId());
-            inventoryItems.setGoodsId(Long.valueOf(itemChuku.getGoodsId()));
-            inventoryItems.setDeptId(deptId);
-            inventoryItems.setCount("0");
-            inventoryItems.setEnterpriseId(inventory.getEnterpriseId());
-            inventoryItems.setCostPrice("0");
-        }else{
-            inventoryItems = list_inventory_items.get(0);
-
-        }
-
-        //临时变量
-        inventoryItems.setBeforeSoreCount(inventoryItems.getCount());
-        inventoryItems.setBeforeCostPrice(inventoryItems.getCostPrice());
-
-
-        //1.仓库更新
-        Pair<BigDecimal, BigDecimal> bg_cout_cost = updateSubtractCostPrice(inventoryItems, itemChuku.getCount(), itemChuku.getGoodsPrice());
-        float remain_count_f = bg_cout_cost.getKey().floatValue();
-        float cost_price_f = bg_cout_cost.getValue().floatValue();
-
-        inventoryItems.setCount(remain_count_f+"");
-        inventoryItems.setCostPrice(cost_price_f+"");
-        saveOrUpdate(inventoryItems);
-        //2.库存流水
-        boolean b = inventoryFlowService.saveByYsChukuItem(itemChuku, inventoryItems);
-    }
 
     @Override
     public void updateCountByMdYsAutoChuKu(long mdId, OrderItemChuku chukuItem) {

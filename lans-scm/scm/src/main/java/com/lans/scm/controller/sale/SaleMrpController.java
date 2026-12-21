@@ -289,6 +289,12 @@ public class SaleMrpController {
         List<OrderItemSale> list_ly_items = list_items.stream().filter(item -> item.getLyCount().compareTo(BigDecimal.ZERO) > 0).toList();
 
 
+        //如果projectname是空的话,自动生成一个,
+        if (projectName == null || projectName.isEmpty()) {
+            //需要将客户--列出来--作为项目名称
+            String customerName = list_items.get(0).getCustomerName();
+            projectName = customerName + "-销售订单触发生产";
+        }
         ArrayList<Pretask> list_pretask = generateProcessOrder(list_process, projectName);
         OrdersPurchase purchaseOrder = generatePurchaseOrder(list_purchase, projectName);
         generateZyItems(list_ly_items);
@@ -477,9 +483,10 @@ public class SaleMrpController {
             orderItemPurchase.setRequireCount(item_sale.getNoOutCount());
 
 
-            //设置--对应门店采购详单id
-            String  mdOrderItemIds = list_detail_item_sales.stream().map(item -> "" + item.getFromOrderItemId()).distinct().collect(Collectors.joining(","));
-            orderItemPurchase.setFromMdOrderItemIds(mdOrderItemIds);
+            //设置--对应门店采购详单id----总部自建的销售订单没有门店来源,此处不落值
+            String mdOrderItemIds = list_detail_item_sales.stream().map(OrderItemSale::getFromOrderItemId)
+                    .filter(Objects::nonNull).distinct().map(String::valueOf).collect(Collectors.joining(","));
+            orderItemPurchase.setFromMdOrderItemIds(StrUtil.isEmptyIfStr(mdOrderItemIds) ? null : mdOrderItemIds);
 
 
             //计算采购中是否有占用量   =    需求量 > 领用量-------那么触发的采购就有占用的
@@ -637,10 +644,12 @@ public class SaleMrpController {
 
             order.setCountTotal((long) list_items.size());
 
-            order.setOrderSaleIds(saleId.toString());
+//            order.setOrderSaleIds(saleId.toString());
+            order.setOrderSaleId(saleId);
             //查询销售订单的单号
             OrdersSale ordersSale = ordersSaleService.getById(saleId);
-            order.setOrderSaleCodes(ordersSale.getCode());
+//            order.setOrderSaleCodes(ordersSale.getCode());
+            order.setOrderSaleCode(ordersSale.getCode());
 
 
             //设置客户

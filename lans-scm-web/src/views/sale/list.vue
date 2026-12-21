@@ -159,15 +159,88 @@ const gotoPage5 = row => {
     toDetail({ mrpId: row.saleMrpId }, "params", "ShowMrp", "/sale/mrp/showMrp/:mrpId", "查看mrp");
   }
 };
+
+//退货---只能一张单据,不允许批量
+const gotoReturn = async () => {
+  if (list_select.value.length != 1) {
+    return message("请选择一张销售订单(不支持批量退货)", { type: "warning" });
+  }
+  const order = list_select.value[0];
+  //必须是已完成出库的销售订单才允许退货---退货时库存才需要增加并写流水
+  if (!order.allToChuku && order.executeState != OrderExecuteState.executed) {
+    return message("该销售订单尚未完成出库,不能退货", { type: "warning" });
+  }
+  //先校验该订单是否还有可以退货的货品
+  const res: any = await http_get("/saleReturn/checkReturnable", { orderSaleId: order.id }).catch(err => err);
+  if (res?.code != 200) {
+    return message(res?.msg || "校验可退数量失败", { type: "warning" });
+  }
+  if (!res.data) {
+    return message("该销售订单没有可以退货的货品", { type: "warning" });
+  }
+  toDetail({ ordersaleId: order.id }, "params", "SaleOrderReturn", "/sale/salereturn/create/:ordersaleId", "销售退货");
+};
+
+//退货单列表---只有一个退货单时直接跳转
+const dialog_return_visible = ref(false);
+const list_return_orders = ref<any[]>([]);
+const gotoReturnDetail = row => {
+  dialog_return_visible.value = false;
+  toDetail({ returnId: row.id }, "params", "SaleReturnDetail", "/sale/salereturn/view/:returnId", "销售退货单");
+};
+const openReturnList = async row => {
+  const { data } = await http_get("/saleReturn/listByOrderSaleId", { orderSaleId: row.id });
+  const list = data || [];
+  if (list.length == 0) {
+    return message("该销售订单暂无退货单", { type: "warning" });
+  }
+  if (list.length == 1) {
+    return gotoReturnDetail(list[0]);
+  }
+  list_return_orders.value = list;
+  dialog_return_visible.value = true;
+};
+//导出明细选择弹窗
+const dialog_export_visible = ref(false);
+const ref_detail_table = ref();
+const list_detail = ref<any[]>([]);
+const list_detail_select = ref<any[]>([]);
+const handleDetailSelectionChange = val => {
+  list_detail_select.value = val;
+};
+//弹窗打开后默认全选
+const onExportDialogOpened = () => {
+  ref_detail_table.value?.toggleAllSelection();
+};
+const onSureExportDialog = () => {
+  if (list_detail_select.value.length == 0) {
+    return message("请至少选择一条明细", { type: "warning" });
+  }
+  //按查询结果的原顺序导出
+  const select_set = new Set(list_detail_select.value);
+  const list_export = list_detail.value.filter(item => select_set.has(item));
+  dialog_export_visible.value = false;
+  exportFiles(list_export);
+};
+
 const exportOrders = async () => {
   if (list_select.value.length == 0) {
     return message("请选择一条数据", { type: "warning" });
   }
   loading.value = true;
   let list_select_order_ids = list_select.value.map(item => item.id).join(",");
-  //依据此ids进行查询
-  const { data } = await http_get_array("/sale/getByIds", { orderIds: list_select_order_ids });
-  exportFiles(data);
+  try {
+    //依据此ids进行查询
+    const { data } = await http_get_array("/sale/getByIds", { orderIds: list_select_order_ids });
+    if (!data || data.length == 0) {
+      return message("未查询到可导出的明细", { type: "warning" });
+    }
+    list_detail.value = data;
+    list_detail_select.value = [];
+    dialog_export_visible.value = true;
+  } finally {
+    loading.value = false;
+  }
 };
 
 const exportFiles = (list_items: any[]) => {
@@ -183,7 +256,7 @@ const exportFiles = (list_items: any[]) => {
     { header: "单位", key: "goodsUnit", width: 18 },
     { header: "单价", key: "price", width: 18, style: { alignment: { horizontal: "center" } } },
     { header: "数量", key: "orderCount", width: 18, style: { alignment: { horizontal: "center" } } },
-    { header: "金额", key: "sum", width: 18, style: { alignment: { horizontal: "center" } } },
+    { header: "金额", key: "itemSum", width: 18, style: { alignment: { horizontal: "center" } } },
     { header: "联系人", key: "linkman", width: 18 },
     { header: "电话", key: "mobile", width: 18 },
     { header: "地址", key: "address", width: 64 }
@@ -314,6 +387,7 @@ const deleteOrder = row => {
               </el-button>
               <el-button type="primary" plain size="small" @click="gotoPage4()"> MRP运算 </el-button>
               <el-button type="primary" plain size="small" @click="gotoPage6()"> 生成出库单 </el-button>
+              <!--              <el-button type="primary" plain size="small" @click="gotoReturn()"> 退货 </el-button>-->
               <el-button type="primary" style="margin-left: 32px" plain size="small" @click="exportOrders()">
                 导出
               </el-button>
@@ -351,9 +425,78 @@ const deleteOrder = row => {
           <template #saleMrpCode="{ row }">
             <span class="cursor-pointer select-none" @click="gotoPage5(row)">{{ row.saleMrpCode }}</span>
           </template>
+
+          <template #returnCount="{ row }">
+            <span
+              v-if="Number(row.returnCount) > 0"
+              class="cursor-pointer select-none"
+              style="color: var(--el-color-primary)"
+              @click="openReturnList(row)"
+              >{{ row.returnCount }}</span
+            >
+            <span v-else>-</span>
+          </template>
         </pure-table>
       </template>
     </PureTableBar>
+
+    <!-- 退货单列表弹窗 -->
+    <el-dialog v-model="dialog_return_visible" title="销售退货单" width="860" :draggable="true" style="padding: 20px">
+      <div class="mb-2 text-[13px] text-[var(--el-text-color-secondary)]">
+        该销售订单共有 {{ list_return_orders.length }} 张退货单
+      </div>
+      <el-table :data="list_return_orders" border size="small" max-height="420" row-key="id" empty-text="暂无退货单">
+        <el-table-column type="index" label="序号" width="60" align="center" />
+        <el-table-column prop="code" label="退货单号" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="createTime" label="退货日期" width="170" align="center" />
+        <el-table-column prop="inventoryName" label="入库仓库" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="count" label="退货数量" width="100" align="center" />
+        <el-table-column prop="sum" label="退货金额" width="110" align="center" />
+        <el-table-column prop="reason" label="退货原因" min-width="180" show-overflow-tooltip />
+        <el-table-column label="操作" width="80" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-button type="primary" link size="small" @click="gotoReturnDetail(row)">查看</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <div class="flex justify-center mt-2">
+          <el-button @click="dialog_return_visible = false">关闭</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <!-- 导出明细选择弹窗 -->
+    <el-dialog
+      v-model="dialog_export_visible"
+      title="销售明细导出"
+      width="900"
+      :draggable="true"
+      style="padding: 20px"
+      @opened="onExportDialogOpened">
+      <div class="mb-2 text-[13px] text-[var(--el-text-color-secondary)]">
+        共 {{ list_detail.length }} 条明细，已选择 {{ list_detail_select.length }} 条
+      </div>
+      <el-table
+        ref="ref_detail_table"
+        :data="list_detail"
+        border
+        size="small"
+        max-height="420"
+        row-key="id"
+        @selection-change="handleDetailSelectionChange">
+        <el-table-column type="selection" width="50" align="center" />
+        <el-table-column type="index" label="序号" width="70" align="center" />
+        <el-table-column property="goodsName" label="名称" min-width="240" show-overflow-tooltip />
+        <el-table-column property="orderCount" label="数量" width="140" align="center" />
+      </el-table>
+      <template #footer>
+        <div class="flex justify-center mt-2">
+          <el-button @click="dialog_export_visible = false">取消</el-button>
+          <el-button type="primary" @click="onSureExportDialog"> 导出 </el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 

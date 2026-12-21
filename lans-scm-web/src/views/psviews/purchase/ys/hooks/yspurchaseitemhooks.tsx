@@ -1,4 +1,4 @@
-import { h, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
 import { http_get_array } from "@/api/system";
 import { useDetail } from "@/utils/routerskip";
 import dayjs from "dayjs";

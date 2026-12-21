@@ -90,32 +90,11 @@ export function useDetailHooks() {
     list_data.value = data.list_items;
   };
 
-  const submit = () => {
-    //1.校验是否都有仓库了
-    const item_err = list_data.value.find(item => !item.inventoryId);
-    if (item_err) {
-      return message("请选择仓库", { type: "warning" });
-    }
-    loading.value = true;
-    http_post("/pszx/chuku/outboundOrder", order.value)
-      .then(res => {
-        if (res.code == 200) {
-          message("保存成功", { type: "success" });
-          onSearch();
-        } else {
-          message(res.msg, { type: "error" });
-        }
-      })
-      .finally(() => {
-        loading.value = false;
-      });
-  };
   return {
     order,
     list_data,
     columns,
     onSearch,
-    loading,
-    submit
+    loading
   };
 }

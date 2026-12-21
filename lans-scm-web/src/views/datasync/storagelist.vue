@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, h } from "vue";
 import { useHooks } from "./hooks/storagehook";
-import { http_get_array } from "@/api/system";
+import { http_get, http_get_array } from "@/api/system";
+import { getInventoryFlowType, InventoryFlowType } from "@/utils/Common";
 
 defineOptions({
   name: "StorageList"
@@ -98,6 +99,127 @@ const searchGoods = async val => {
 const dateChange = val => {
   console.log(val);
 };
+
+interface FlowDetail {
+  flowId?: number;
+  type?: number;
+  saleOrder?: {
+    createTime?: string;
+    customerName?: string;
+    linkman?: string;
+    linkphone?: string;
+    count?: number | string;
+  } | null;
+  /** 销售退货单 */
+  saleReturn?: {
+    code?: string;
+    reason?: string;
+    createTime?: string;
+    inventoryName?: string;
+    count?: number | string;
+    sum?: number | string;
+  } | null;
+  task?: {
+    goodsName?: string;
+    spec?: string;
+    unit?: string;
+    taskCount?: number | string;
+    producedCount?: number | string;
+    inboundCount?: number | string;
+  } | null;
+  pretask?: { name?: string } | null;
+  pretaskmain?: {
+    name?: string;
+    list_pretasks?: { name?: string; goodsName?: string; count?: number | string }[] | null;
+  } | null;
+  /** 生产入库对应的生产入库单，入库日期取 createTime */
+  taskScRk?: { code?: string; count?: number | string; createTime?: string } | null;
+  /** 借出出库/借出归还入库对应的借出单 */
+  lendOrder?: {
+    code?: string;
+    customerName?: string;
+    linkman?: string;
+    linkphone?: string;
+    expectedReturnTime?: string;
+    returnTime?: string;
+    createTime?: string;
+    count?: number | string;
+    sum?: number | string;
+  } | null;
+  /** 借出出库/借出归还入库对应的借出详单，仓库在行上 */
+  lendItem?: {
+    inventoryId?: number;
+    inventoryName?: string;
+  } | null;
+  /** 换货退回入库/换货出库对应的换货单 */
+  exchangeOrder?: {
+    code?: string;
+    reason?: string;
+    createTime?: string;
+    count?: number | string;
+    sum?: number | string;
+  } | null;
+  /** 换货退回入库/换货出库对应的换货详单 */
+  exchangeItem?: {
+    oldGoodsName?: string;
+    oldGoodsSpec?: string;
+    oldSerialCode?: string;
+    oldInventoryName?: string;
+    goodsName?: string;
+    goodsSpec?: string;
+    serialCode?: string;
+    inventoryName?: string;
+    oldPrice?: number | string;
+    oldSum?: number | string;
+    price?: number | string;
+    sum?: number | string;
+  } | null;
+  list_taskSerialProduct?: { goodsName?: string; serialCode?: string }[] | null;
+  warnInfo?: string | null;
+}
+
+const detail_visible = ref(false);
+const detail_loading = ref(false);
+const detail = ref<FlowDetail | null>(null);
+
+// null/空视为暂无，0 原样展示
+const showValue = (value: unknown): string | number => {
+  if (value === null || value === undefined || value === "") {
+    return "暂无";
+  }
+  return value as string | number;
+};
+const currFlowType = ref();
+const curr_goods_name = ref("");
+// 弹窗标题：物料名称 + 来源单据类型
+const detail_title = computed(() => {
+  const goodsName = curr_goods_name.value || "未知物料";
+  return `${goodsName} - ${getInventoryFlowType(currFlowType.value)}`;
+});
+const currRow = ref({});
+const showDetail = async row => {
+  detail.value = null;
+  currRow.value = row;
+  const flowId = row?.id;
+  currFlowType.value = row.type;
+  curr_goods_name.value = row?.goodsName ?? "";
+  detail_visible.value = true;
+  detail_loading.value = true;
+  try {
+    // 失败提示由 http 统一处理，这里只恢复状态，不保留旧数据
+    const { data } = await http_get("/inventoryFlower/getFlowDetail", { flowId });
+    detail.value = data;
+  } catch {
+    detail.value = null;
+  } finally {
+    detail_loading.value = false;
+  }
+};
+
+const onDetailClosed = () => {
+  detail.value = null;
+  detail_loading.value = false;
+};
 </script>
 
 <template>
@@ -114,8 +236,7 @@ const dateChange = val => {
           collapse-tags
           popper-class="warehouse-select-dropdown"
           placeholder="请选择"
-          style="width: 220px"
-          @change="changeDept">
+          style="width: 220px">
           <template #header>
             <el-input style="width: 320px" placeholder="请输入" size="small" />
             <div style="margin-top: 4px">
@@ -228,11 +349,315 @@ const dateChange = val => {
         color: 'var(--el-text-color-primary)'
       }"
       @page-size-change="onSizeChange"
-      @page-current-change="onCurrentChange" />
+      @page-current-change="onCurrentChange">
+      <template #operation="{ row }">
+        <el-button type="primary" size="small" link plain @click="showDetail(row)">详情</el-button>
+      </template>
+    </pure-table>
+
+    <el-dialog
+      v-model="detail_visible"
+      :title="detail_title"
+      width="520px"
+      :draggable="true"
+      :close-on-click-modal="false"
+      @closed="onDetailClosed">
+      <div v-loading="detail_loading" class="flow-detail">
+        <div v-if="currFlowType == InventoryFlowType.SALECHUKU && detail">
+          <el-descriptions :column="1" border size="small" class="flow-detail__aligned">
+            <el-descriptions-item label="客户名称">{{
+              showValue(detail.saleOrder?.customerName)
+            }}</el-descriptions-item>
+
+            <el-descriptions-item label="销售时间">
+              {{ showValue(detail.saleOrder?.createTime) }}
+            </el-descriptions-item>
+          </el-descriptions>
+          <el-descriptions :column="2" border size="small" class="flow-detail__aligned flow-detail__even">
+            <el-descriptions-item label="销售数量">{{ showValue(detail.saleOrder?.count) }}</el-descriptions-item>
+            <el-descriptions-item label="本次销售量">{{ showValue(currRow.count) }}</el-descriptions-item>
+            <el-descriptions-item label="联系人">{{ showValue(detail.saleOrder?.linkman) }}</el-descriptions-item>
+            <el-descriptions-item label="联系人电话">{{ showValue(detail.saleOrder?.linkphone) }}</el-descriptions-item>
+          </el-descriptions>
+          <div v-if="detail?.list_taskSerialProduct?.length" class="flow-detail__serial">
+            <div class="flow-detail__serial-title">序列号</div>
+            <el-table
+              :data="detail?.list_taskSerialProduct ?? []"
+              border
+              size="small"
+              max-height="220"
+              empty-text="暂无序列产品">
+              <el-table-column prop="goodsName" label="名称" min-width="240" show-overflow-tooltip />
+              <el-table-column prop="serialCode" label="序列号" min-width="120" show-overflow-tooltip />
+            </el-table>
+          </div>
+        </div>
+        <div v-else-if="currFlowType == InventoryFlowType.SCRk && detail">
+          <el-descriptions :column="1" border size="small" class="flow-detail__aligned">
+            <el-descriptions-item label="生产计划">{{
+              showValue(detail?.pretask?.name ?? detail?.pretaskmain?.name ?? null)
+            }}</el-descriptions-item>
+          </el-descriptions>
+          <el-descriptions :column="2" border size="small" class="flow-detail__aligned flow-detail__even">
+            <el-descriptions-item label="入库日期">{{ showValue(detail.taskScRk?.createTime) }}</el-descriptions-item>
+            <el-descriptions-item label="本次入库数量">{{ showValue(currRow.count) }}</el-descriptions-item>
+          </el-descriptions>
+
+          <div v-if="detail?.pretaskmain" class="flow-detail__subplans">
+            <div class="flow-detail__subplans-title">子计划</div>
+            <el-table :data="detail?.pretaskmain?.list_pretasks ?? []" border size="small" empty-text="暂无子计划">
+              <el-table-column prop="name" label="子计划名称" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="goodsName" label="加工品" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="count" label="任务量" width="90" />
+            </el-table>
+          </div>
+          <div v-if="detail?.list_taskSerialProduct?.length" class="flow-detail__serial">
+            <div class="flow-detail__serial-title">序列号</div>
+            <el-table
+              :data="detail?.list_taskSerialProduct ?? []"
+              border
+              size="small"
+              max-height="220"
+              empty-text="暂无序列产品">
+              <el-table-column prop="goodsName" label="名称" min-width="240" show-overflow-tooltip />
+              <el-table-column prop="serialCode" label="序列号" min-width="120" show-overflow-tooltip />
+            </el-table>
+          </div>
+        </div>
+        <div v-else-if="currFlowType == InventoryFlowType.SCLLCK && detail">
+          <el-descriptions :column="1" border size="small" class="flow-detail__aligned">
+            <el-descriptions-item label="生产计划">{{
+              showValue(detail?.pretask?.name ?? detail?.pretaskmain?.name ?? null)
+            }}</el-descriptions-item>
+            <el-descriptions-item label="加工品">{{ showValue(detail.task?.goodsName) }}</el-descriptions-item>
+            <el-descriptions-item label="规格">{{ showValue(detail.task?.spec) }}</el-descriptions-item>
+          </el-descriptions>
+          <el-descriptions
+            :column="2"
+            border
+            size="small"
+            class="flow-detail__metrics flow-detail__even flow-detail__aligned">
+            <el-descriptions-item label="生产日期">{{
+              showValue(detail.pretask?.createTime || detail.pretaskmain?.createTime || null)
+            }}</el-descriptions-item>
+            <el-descriptions-item label="本次领料量">{{ showValue(currRow.count) }}</el-descriptions-item>
+            <el-descriptions-item label="单位">{{ showValue(detail.task?.unit) }}</el-descriptions-item>
+            <el-descriptions-item label="任务量">{{ showValue(detail.task?.taskCount) }}</el-descriptions-item>
+            <el-descriptions-item label="已生产数量">{{ showValue(detail.task?.producedCount) }}</el-descriptions-item>
+            <el-descriptions-item label="已入库数量">{{ showValue(detail.task?.inboundCount) }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.warnInfo" label="提示信息">{{ detail.warnInfo }}</el-descriptions-item>
+          </el-descriptions>
+
+          <div v-if="detail?.pretaskmain" class="flow-detail__subplans">
+            <div class="flow-detail__subplans-title">子计划</div>
+            <el-table :data="detail?.pretaskmain?.list_pretasks ?? []" border size="small" empty-text="暂无子计划">
+              <el-table-column prop="name" label="子计划名称" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="goodsName" label="加工品" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="count" label="任务量" width="90" />
+            </el-table>
+          </div>
+          <div v-if="detail?.list_taskSerialProduct?.length" class="flow-detail__serial">
+            <div class="flow-detail__serial-title">序列号</div>
+            <el-table
+              :data="detail?.list_taskSerialProduct ?? []"
+              border
+              size="small"
+              max-height="220"
+              empty-text="暂无序列产品">
+              <el-table-column prop="goodsName" label="名称" min-width="240" show-overflow-tooltip />
+              <el-table-column prop="serialCode" label="序列号" min-width="120" show-overflow-tooltip />
+            </el-table>
+          </div>
+        </div>
+
+        <div v-else-if="currFlowType == InventoryFlowType.SALETUIHUO && detail">
+          <el-descriptions :column="1" border size="small" class="flow-detail__aligned">
+            <el-descriptions-item label="客户名称">{{
+              showValue(detail.saleOrder?.customerName)
+            }}</el-descriptions-item>
+            <el-descriptions-item label="退货原因">{{ showValue(detail.saleReturn?.reason) }}</el-descriptions-item>
+          </el-descriptions>
+          <el-descriptions :column="2" border size="small" class="flow-detail__aligned flow-detail__even">
+            <el-descriptions-item label="销售时间">{{ showValue(detail.saleOrder?.createTime) }}</el-descriptions-item>
+            <el-descriptions-item label="本次退货量">{{ showValue(currRow.count) }}</el-descriptions-item>
+            <el-descriptions-item label="联系人">{{ showValue(detail.saleOrder?.linkman) }}</el-descriptions-item>
+            <el-descriptions-item label="联系人电话">{{ showValue(detail.saleOrder?.linkphone) }}</el-descriptions-item>
+            <el-descriptions-item label="退货单号" :span="2">{{
+              showValue(detail.saleReturn?.code)
+            }}</el-descriptions-item>
+          </el-descriptions>
+          <div v-if="detail?.list_taskSerialProduct?.length" class="flow-detail__serial">
+            <div class="flow-detail__serial-title">序列号</div>
+            <el-table
+              :data="detail?.list_taskSerialProduct ?? []"
+              border
+              size="small"
+              max-height="220"
+              empty-text="暂无序列产品">
+              <el-table-column prop="goodsName" label="名称" min-width="240" show-overflow-tooltip />
+              <el-table-column prop="serialCode" label="序列号" min-width="120" show-overflow-tooltip />
+            </el-table>
+          </div>
+        </div>
+
+        <div
+          v-else-if="
+            (currFlowType == InventoryFlowType.LENDCHUKU || currFlowType == InventoryFlowType.LENDRUKU) && detail
+          ">
+          <el-descriptions :column="1" border size="small" class="flow-detail__aligned">
+            <el-descriptions-item label="客户名称">{{
+              showValue(detail.lendOrder?.customerName)
+            }}</el-descriptions-item>
+            <el-descriptions-item label="借出单号">{{ showValue(detail.lendOrder?.code) }}</el-descriptions-item>
+          </el-descriptions>
+          <el-descriptions :column="2" border size="small" class="flow-detail__aligned flow-detail__even">
+            <el-descriptions-item label="借出时间">{{ showValue(detail.lendOrder?.createTime) }}</el-descriptions-item>
+            <el-descriptions-item label="本次数量">{{ showValue(currRow.count) }}</el-descriptions-item>
+            <el-descriptions-item label="借出仓库">{{
+              showValue(detail.lendItem?.inventoryName)
+            }}</el-descriptions-item>
+            <el-descriptions-item label="预计归还时间">{{
+              showValue(detail.lendOrder?.expectedReturnTime)
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="currFlowType == InventoryFlowType.LENDRUKU" label="归还时间">{{
+              showValue(detail.lendOrder?.returnTime)
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="currFlowType == InventoryFlowType.LENDRUKU" label="归还入库仓库">{{
+              showValue(detail.lendItem?.inventoryName)
+            }}</el-descriptions-item>
+            <el-descriptions-item label="联系人">{{ showValue(detail.lendOrder?.linkman) }}</el-descriptions-item>
+            <el-descriptions-item label="联系人电话">{{ showValue(detail.lendOrder?.linkphone) }}</el-descriptions-item>
+          </el-descriptions>
+          <div v-if="detail?.list_taskSerialProduct?.length" class="flow-detail__serial">
+            <div class="flow-detail__serial-title">序列号</div>
+            <el-table
+              :data="detail?.list_taskSerialProduct ?? []"
+              border
+              size="small"
+              max-height="220"
+              empty-text="暂无序列产品">
+              <el-table-column prop="goodsName" label="名称" min-width="240" show-overflow-tooltip />
+              <el-table-column prop="serialCode" label="序列号" min-width="120" show-overflow-tooltip />
+            </el-table>
+          </div>
+        </div>
+
+        <div
+          v-else-if="
+            (currFlowType == InventoryFlowType.EXCHANGEIN || currFlowType == InventoryFlowType.EXCHANGEOUT) && detail
+          ">
+          <el-descriptions :column="1" border size="small" class="flow-detail__aligned">
+            <el-descriptions-item label="客户名称">{{
+              showValue(detail.saleOrder?.customerName)
+            }}</el-descriptions-item>
+            <el-descriptions-item label="换货单号">{{ showValue(detail.exchangeOrder?.code) }}</el-descriptions-item>
+            <el-descriptions-item label="换货原因">{{ showValue(detail.exchangeOrder?.reason) }}</el-descriptions-item>
+          </el-descriptions>
+          <el-descriptions :column="2" border size="small" class="flow-detail__aligned flow-detail__even">
+            <el-descriptions-item label="换货时间">{{
+              showValue(detail.exchangeOrder?.createTime)
+            }}</el-descriptions-item>
+            <el-descriptions-item label="本次数量">{{ showValue(currRow.count) }}</el-descriptions-item>
+            <template v-if="currFlowType == InventoryFlowType.EXCHANGEIN">
+              <el-descriptions-item label="退回货品">{{
+                showValue(detail.exchangeItem?.oldGoodsName)
+              }}</el-descriptions-item>
+              <el-descriptions-item label="规格">{{
+                showValue(detail.exchangeItem?.oldGoodsSpec)
+              }}</el-descriptions-item>
+              <el-descriptions-item label="原序列号">{{
+                showValue(detail.exchangeItem?.oldSerialCode)
+              }}</el-descriptions-item>
+              <el-descriptions-item label="入库仓库">{{
+                showValue(detail.exchangeItem?.oldInventoryName)
+              }}</el-descriptions-item>
+            </template>
+            <template v-else>
+              <el-descriptions-item label="换出货品">{{
+                showValue(detail.exchangeItem?.goodsName)
+              }}</el-descriptions-item>
+              <el-descriptions-item label="规格">{{ showValue(detail.exchangeItem?.goodsSpec) }}</el-descriptions-item>
+              <el-descriptions-item label="新序列号">{{
+                showValue(detail.exchangeItem?.serialCode)
+              }}</el-descriptions-item>
+              <el-descriptions-item label="出库仓库">{{
+                showValue(detail.exchangeItem?.inventoryName)
+              }}</el-descriptions-item>
+            </template>
+            <el-descriptions-item label="联系人">{{ showValue(detail.saleOrder?.linkman) }}</el-descriptions-item>
+            <el-descriptions-item label="联系人电话">{{ showValue(detail.saleOrder?.linkphone) }}</el-descriptions-item>
+          </el-descriptions>
+          <div v-if="detail?.list_taskSerialProduct?.length" class="flow-detail__serial">
+            <div class="flow-detail__serial-title">序列号</div>
+            <el-table
+              :data="detail?.list_taskSerialProduct ?? []"
+              border
+              size="small"
+              max-height="220"
+              empty-text="暂无序列产品">
+              <el-table-column prop="goodsName" label="名称" min-width="240" show-overflow-tooltip />
+              <el-table-column prop="serialCode" label="序列号" min-width="120" show-overflow-tooltip />
+            </el-table>
+          </div>
+        </div>
+
+        <el-empty v-else description="暂无详情" :image-size="60" />
+      </div>
+      <template #footer>
+        <div class="flex justify-center">
+          <el-button type="primary" plain @click="detail_visible = false">关闭</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped lang="scss">
+.flow-detail {
+  min-height: 80px;
+}
+
+.flow-detail__metrics {
+  margin-top: 8px;
+}
+
+/* 紧贴上一个 el-descriptions，无间距 */
+.flow-detail__even {
+  margin-top: 0;
+}
+
+/* 同组多个 el-descriptions 使用相同的固定标签列宽，使灰色标签栏宽度上下对齐，且标签文字不换行 */
+.flow-detail__aligned {
+  :deep(.el-descriptions__table) {
+    table-layout: fixed;
+  }
+
+  :deep(.el-descriptions__label) {
+    width: 84px;
+    white-space: nowrap;
+  }
+}
+
+.flow-detail__subplans {
+  margin-top: 12px;
+}
+
+.flow-detail__subplans-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+}
+
+.flow-detail__serial {
+  margin-top: 12px;
+}
+
+.flow-detail__serial-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+}
+
 :deep(.el-form-item__label) {
   font-weight: normal !important;
   font-size: 12px;
