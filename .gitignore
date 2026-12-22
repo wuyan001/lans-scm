@@ -15,6 +15,7 @@ AGENTS.md
 node_modules/
 target/
 .gradle/
+111.sql
 unpackage/
 # 注意：lans-scm-web/build 是 vite 构建脚本源码，不可忽略
 /lans-scm-web/dist/
