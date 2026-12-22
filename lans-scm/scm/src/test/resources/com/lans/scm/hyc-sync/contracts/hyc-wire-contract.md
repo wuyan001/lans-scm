@@ -20,7 +20,7 @@
 
 ## 只读业务
 
-下表路径均加前缀 `/accounting/openapi/cc`。POST 分页响应要求 `success` 为 true 或字符串 true，若有 code 则须为 openapi.e0000（忽略大小写）。必须存在数组 `data.rows`，按 `data.totalPage` 翻页，缺失时依据满页判断。当前 REAL 模式采用全量分页兜底，水位仅在该域成功后更新。精确重试只请求第一页，并再次按编码相等过滤。
+下表路径均加前缀 `/accounting/openapi/cc`。POST 分页响应要求 `success` 为 true 或字符串 true，非空的 `code`、`errCode`、`errorCode` 均须为 `openapi.e0000`（忽略大小写）或 `000000`。后者见[查询商品列表](https://open.chanjet.com/md/docs/file/apiFile/zplus/zjjcda/sp?id=30796)和[查询仓库列表](https://open.chanjet.com/md/docs/file/apiFile/zplus/zjjcda/ck?id=32541)的响应示例。必须存在数组 `data.rows`，按 `data.totalPage` 翻页，缺失时依据满页判断。当前 REAL 模式采用全量分页兜底，水位仅在该域成功后更新。精确重试只请求第一页，并再次按编码相等过滤。
 
 | 接口 | 约束 |
 | --- | --- |

@@ -50,6 +50,42 @@ class HycWireMockContractTest {
     }
     @AfterEach void stop() { server.stop(); }
 
+    @Test void connectionProbeAcceptsChanjetProductListSuccess() {
+        server.stubFor(get(urlPathEqualTo(RealHttpHycClient.PATH_BOOKS))
+                .willReturn(okJson("""
+                    [{"tenant":{"id":42}}]
+                    """)));
+        String path = RealHttpHycClient.PATH_PRODUCT_LIST + "42";
+        server.stubFor(post(path).withRequestBody(equalToJson("""
+                    {"pageNo":1,"pageSize":1}
+                    """)).willReturn(okJson("""
+                    {"success":"true","errCode":"000000","errMessage":"000000",
+                     "data":{"count":1,"totalPage":1,"rows":[
+                        {"code":"0000001","name":"商品","baseUomId":{"uomName":"盒"},
+                         "isSalable":true,"statusEnum":{"value":"A","label":"启用"}}]}}
+                    """)));
+
+        var result = client.testConnection(spec);
+        assertTrue(result.ok(), result::message);
+        assertTrue(result.bookVerified());
+        server.verify(1, postRequestedFor(urlEqualTo(path)));
+    }
+
+    @Test void sixZerosDoNotOverrideFailureOrMissingRows() {
+        assertEquals("HYC_ERROR_000000", assertThrows(HycBoundaryException.class,
+                () -> parser.parseGoodsPage("""
+                    {"success":false,"errCode":"000000","data":{"rows":[]}}
+                    """, 1, 1)).getCode());
+        assertEquals("HYC_ERROR_50111", assertThrows(HycBoundaryException.class,
+                () -> parser.parseGoodsPage("""
+                    {"success":true,"code":"000000","errCode":"50111","data":{"rows":[]}}
+                    """, 1, 1)).getCode());
+        assertEquals("MISSING_ROWS", assertThrows(HycBoundaryException.class,
+                () -> parser.parseGoodsPage("""
+                    {"success":true,"errCode":"000000","data":{}}
+                    """, 1, 1)).getCode());
+    }
+
     @ParameterizedTest
     @ValueSource(strings={"500", "timeout", "{}", "not json", "{\"success\":true,\"code\":\"openapi.e0000\",\"data\":{}}"})
     void ambiguousWritesNeverRepeat(String fault) {

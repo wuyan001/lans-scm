@@ -22,6 +22,7 @@ public final class HycAuthErrors {
             Map.entry("AUTH_BUSY", "另一个实例正在换票，请稍后重试。"),
             Map.entry("AUTH_CONFIG_INVALID", "鉴权配置不完整：请按所选 Token 模式补全软证书 / 消息密钥 / 静态 Token。"),
             Map.entry("CRYPTO_KEY_MISSING", "服务器未配置凭据加密主密钥 (hyc.sync.secret.master-key 或 HYC_CRYPTO_KEY)。"),
+            Map.entry("HYC_ERROR_000000", "商品查询返回 000000，但 success 缺失或不为 true。请核对接口响应中的成功标识。"),
             Map.entry("BUSINESS_PROBE_FAILED", "鉴权已通过，但目标账套的业务探针失败。请核对账套 ID、接口权限与跨账套可用范围。"),
             Map.entry("BOOK_NOT_FOUND", "账套列表中未包含目标账套。该结果仅作诊断：请核对账套 ID，或确认第三方平台绑定关系。"),
             Map.entry("BASE_URL_NOT_ALLOWED", "REAL 模式仅允许 https://openapi.chanjet.com；测试环境需显式开启 hyc.sync.real.allow-test-base-url。")

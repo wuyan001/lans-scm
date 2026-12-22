@@ -27,8 +27,8 @@ import java.util.function.BiFunction;
  * Chanjet OpenAPI wire-level helpers: the common response envelope, the {@code statusEnum}
  * shapes, the three date encodings and the number/string duality every archive uses.
  * <p>
- * Success rule: {@code success} is true (boolean or the string "true") and {@code code} /
- * {@code errCode} is absent or equals {@code openapi.e0000} (case-insensitive).
+ * Product and warehouse queries can return {@code errCode="000000"} with {@code success="true"}.
+ * Write acknowledgements retain their own success criteria.
  */
 @Component
 public class ChanjetWireParser {
@@ -86,6 +86,7 @@ public class ChanjetWireParser {
         return s.asBoolean(false) || "true".equalsIgnoreCase(s.asText().trim());
     }
 
+    /** Code check for the salesstockout/add acknowledgement. */
     public boolean codeOk(JsonNode root, boolean absentOk) {
         String code = firstText(root, "code", "errCode", "errorCode");
         if (code == null) {
@@ -96,13 +97,21 @@ public class ChanjetWireParser {
 
     /** Throws when the envelope is not a success; the upstream code is kept, never the body. */
     public void requireSuccess(JsonNode root, String endpoint) {
-        if (isSuccess(root) && codeOk(root, true)) {
-            return;
+        if (!isSuccess(root)) {
+            throw responseError(endpoint, upstreamCode(root));
         }
-        String code = upstreamCode(root);
+        for (String field : List.of("code", "errCode", "errorCode")) {
+            String code = text(root, field);
+            if (code != null && !OK_CODE.equalsIgnoreCase(code) && !"000000".equals(code)) {
+                throw responseError(endpoint, code);
+            }
+        }
+    }
+
+    private HycBoundaryException responseError(String endpoint, String code) {
         String safeCode = normalizedCode(code);
         if (safeCode == null) safeCode = "UNKNOWN";
-        throw new HycBoundaryException(
+        return new HycBoundaryException(
                 "HYC_ERROR_" + safeCode,
                 endpoint + ": HYC returned an error envelope (code=" + safeCode + ")"
         );
