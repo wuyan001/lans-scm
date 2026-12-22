@@ -64,7 +64,7 @@ public class HycSaleOrderPersistenceService {
      * effective content hash, so orders imported by an older revision are
      * refreshed by the next sync even when the upstream payload did not change.
      */
-    static final int MAPPING_REVISION = 2;
+    static final int MAPPING_REVISION = 3;
 
     private record OrderFingerprint(
             int mappingRevision,
@@ -94,6 +94,12 @@ public class HycSaleOrderPersistenceService {
             String payloadHash,
             boolean forceRefresh
     ) {
+        return upsertOrderAndItems(enterpriseId, mapped, payloadHash, forceRefresh, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public PersistOutcome upsertOrderAndItems(int enterpriseId, MappedSaleOrder mapped,
+                                              String payloadHash, boolean forceRefresh, String source) {
         OrdersSale existing = lockExistingOrder(enterpriseId, mapped.hycOrderCode());
         List<OrderItemSale> lockedExistingItems = List.of();
         if (existing != null) {
@@ -112,6 +118,10 @@ public class HycSaleOrderPersistenceService {
             }
         }
 
+        if (lockedExistingItems.stream().anyMatch(item -> item.getHycOrderDetailId() != null)
+                && mapped.items().stream().anyMatch(line -> line.hycOrderDetailId() == null)) {
+            throw new HycSyncException("ORDER_DETAIL_UNAVAILABLE", "Cannot discard existing source line identities");
+        }
         // The department is resolved (and validated) before the unchanged check
         // so that it is part of the effective content hash.
         DeptRef deptRef = resolveDeptRef(enterpriseId, mapped.warehouseId());
@@ -130,6 +140,7 @@ public class HycSaleOrderPersistenceService {
             if (existingIdem != null
                     && HycSyncStatus.SUCCESS.name().equals(existingIdem.getStatus())
                     && effectiveHash != null
+                    && java.util.Objects.equals(source, existingIdem.getRequestPayload())
                     && effectiveHash.equals(existingIdem.getPayloadHash())) {
                 return new PersistOutcome(HycSyncStatus.SUCCESS, existing, "UNCHANGED");
             }
@@ -209,7 +220,7 @@ public class HycSaleOrderPersistenceService {
         auditService.upsertIdempotency(
                 enterpriseId, HycBizType.SALE_ORDER, mapped.hycOrderCode(),
                 order.getId(), mapped.hycOrderCode(), effectiveHash,
-                HycSyncStatus.SUCCESS, null, false
+                HycSyncStatus.SUCCESS, null, false, source
         );
         return new PersistOutcome(HycSyncStatus.SUCCESS, order, null);
     }
@@ -265,10 +276,35 @@ public class HycSaleOrderPersistenceService {
         List<OrderItemSale> matchedItems = new ArrayList<>();
         List<MappedSaleOrderItem> matchedLines = new ArrayList<>();
 
+        // Pass 1: the Chanjet line identity decides. Two lines of the same product (different
+        // price/lot/origin) keep their own LANS rows across re-syncs.
+        List<MappedSaleOrderItem> unmatchedLines = new ArrayList<>();
         for (MappedSaleOrderItem line : mapped.items()) {
             OrderItemSale matched = null;
+            if (line.hycOrderDetailId() != null) {
+                for (int i = 0; i < remaining.size(); i++) {
+                    OrderItemSale candidate = remaining.get(i);
+                    if (line.hycOrderDetailId().equals(candidate.getHycOrderDetailId())) {
+                        matched = remaining.remove(i);
+                        break;
+                    }
+                }
+            }
+            if (matched != null) {
+                populateItem(matched, orderId, enterpriseId, mapped, line, deptId);
+                toUpdate.add(matched);
+                matchedItems.add(matched);
+                matchedLines.add(line);
+            } else {
+                unmatchedLines.add(line);
+            }
+        }
+        // Pass 2: lines without a known identity (or whose row vanished) fall back to the goods id.
+        for (MappedSaleOrderItem line : unmatchedLines) {
+            OrderItemSale matched = null;
             for (int i = 0; i < remaining.size(); i++) {
-                if (line.goodsId().equals(remaining.get(i).getGoodsId())) {
+                if (remaining.get(i).getHycOrderDetailId() == null
+                        && line.goodsId().equals(remaining.get(i).getGoodsId())) {
                     matched = remaining.remove(i);
                     break;
                 }
@@ -294,7 +330,8 @@ public class HycSaleOrderPersistenceService {
                         .eq(OrderItemSale::getOrderId, orderId)
                         .set(OrderItemSale::getDeliveryDate, toDate(line.deliveryDate()))
                         .set(OrderItemSale::getPurchaseState, line.purchaseState())
-                        .set(OrderItemSale::getProcessState, line.processState()));
+                        .set(OrderItemSale::getProcessState, line.processState())
+                        .set(OrderItemSale::getHycOrderDetailId, line.hycOrderDetailId()));
             }
         }
         if (!toInsert.isEmpty()) {
@@ -337,6 +374,7 @@ public class HycSaleOrderPersistenceService {
         item.setOutInvTotalCount(line.outInvTotalCount());
         item.setOutInvClosed(line.outInvClosed());
         item.setMdId(deptId);
+        item.setHycOrderDetailId(line.hycOrderDetailId());
         if (item.getReturnCount() == null) {
             item.setReturnCount(BigDecimal.ZERO);
         }

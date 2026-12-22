@@ -1,126 +1,42 @@
-# HYC sync wire and HTTP contract reference
+# 畅捷通企业自建应用与 LANS 同步契约
 
-This reference defines the outbound Chanjet HYC OpenAPI wire contracts locked by WireMock tests and the LANS HTTP API contracts consumed by `lans-scm-web`.
+生产根地址为 `https://openapi.chanjet.com`。本地验收脚本单独启用 `hyc.sync.real.allow-test-base-url` 并连接回环地址。运行时 8 份样本是合成的协议回放，不能用来证明某个真实账套已授权。
 
-Cassette resource roots: runtime cassettes ship from `src/main/resources/com/lans/scm/hyc-sync/cassettes/` (classpath `com/lans/scm/hyc-sync/cassettes/`) inside the production JAR for the FAKE adapter. The negative contract cassette `error-invalid-goods.json` lives at `src/test/resources/com/lans/scm/hyc-sync/cassettes/error-invalid-goods.json` on the test classpath only and is excluded from the production JAR. The `cassettes/<file>` references below resolve against these roots.
+## 鉴权和消息
 
-## 1. HYC OpenAPI wire contracts
+鉴权请求头含 `appKey`、`appSecret`、`Content-Type: application/json`。业务请求额外带 `openToken`。不要在反向代理、HTTP 调试或异常日志里记录凭据、查询串和响应体。
 
-All HYC endpoints accept JSON `POST` requests and return a JSON envelope:
+| 操作 | 请求与成功条件 |
+| --- | --- |
+| 换票 | `POST /v1/common/auth/selfBuiltApp/generateToken` 发送 `certificate`，高安全级别再传 `appTicket`。要求 `result=true`，读取 `value` 内的 `accessToken, expiresIn, refreshToken, refreshExpiresIn, orgId, userId` |
+| 刷新 | `GET /auth/v2/refreshToken?grantType=refresh_token&refreshToken=…`，值做 URL 编码。要求 `code="200"`，读取 `result` 内的 `access_token, expires_in, refresh_token, refresh_expires_in`。签发新刷新令牌后同时轮换两枚令牌 |
+| 请求重推 | 管理端 `POST /hyc/config/resend-ticket` 调用 `POST /auth/appTicket/resend`。收到应答后仍需等候实际回调 |
+| 接收消息 | 匿名 `POST /integration/chanjet/ticket`，最大 64 KiB。Base64 解码 `encryptMsg`，按配置的 16 字节消息密钥使用 AES/ECB/PKCS5Padding 解密 UTF-8 JSON。核对同一配置的 appKey。若多份配置同时匹配则拒绝写入。APP_TEST 直接确认，APP_TICKET 读取 `id`、毫秒时间 `time` 和 `bizContent.appTicket`。同 ID 或时间未前进时不覆盖。成功返回 `{"result":"success"}` |
+| 地址验证 | 将平台校验文件放在 `hyc.sync.callback.check-file-dir`，仅公开 `GET /CHANJET_CHECK*.txt` |
 
-```json
-{
-	"code": "200",
-	"message": "success",
-	"data": {}
-}
-```
+高安全级别选 TICKET。CERTIFICATE 用于允许单独使用软证书的应用。STATIC 使用预配 openToken。AUTO 在有证书及消息密钥时选择 TICKET，仅有证书时选择 CERTIFICATE，否则可用预配令牌。管理接口要求当前租户的系统或企业管理员。配置中的空白密码保留原值，清除可选凭据需显式传 clearCertificate、clearEncryptKey 或 clearOpenToken。变更应用后重填凭据并重新收票。
 
-Every business endpoint requires these headers:
+`GET /hyc/auth/status` 只提供状态和时间。每租户的授权由 appKey 和 credentialVersion 约束。平台返回完整身份后，唯一键 (appKey, orgId, userId) 阻止多个租户独立保存同一授权。短租约通过 lockOwner、lockUntil、tokenVersion 协调，HTTP 期间无数据库行锁。刷新前消耗旧刷新令牌，超时后通过换票恢复。4041 只清除本次换票使用的票据。4047、4048 分别检查出口 IP 和白名单配置。临时测试凭据不回写授权表。
 
-- `Content-Type: application/json`
-- `Authorization: Bearer <openToken>`
-- `X-Hyc-AppKey: <appKey>`
-- `X-Hyc-BookId: <bookId>`
+## 只读业务
 
-### 1.1 Acquire access token
+下表路径均加前缀 `/accounting/openapi/cc`。POST 分页响应要求 `success` 为 true 或字符串 true，若有 code 则须为 openapi.e0000（忽略大小写）。必须存在数组 `data.rows`，按 `data.totalPage` 翻页，缺失时依据满页判断。当前 REAL 模式采用全量分页兜底，水位仅在该域成功后更新。精确重试只请求第一页，并再次按编码相等过滤。
 
-- Endpoint: `POST /hyc/open/v2/auth/token`
-- Request:
+| 接口 | 约束 |
+| --- | --- |
+| GET /book/findByEnterpriseId | queryType=BINDING_TO_THIRD_PLATFORM，根数组中匹配 tenant.id。只用于辅助诊断 |
+| POST /product/list/{bookid} | pageNo、pageSize ≤ 20、可选 code。读取 baseUomId.uomName，按 isSalable、isPurchasable、isMadeBySelf、isConsumedByProd 推导用途，空用途拒绝。保存 lotCtrlEnabled |
+| POST /party/custvendor/query/{bookid} | pageNo、pageSize=500、可选 code。partyRoleTypeId 供应商为 [100101,100400]，客户为 [100001,100400]。statusEnum 可仅有 label |
+| POST /warehouse/list/{bookid} | pageNo、pageSize=20、isQueryShippingWarehouse=true、可选 code。联系人可空，缺分类使用“未分类”，仍须匹配有效的本租户部门 |
+| POST /salesorder/list/{bookid} | page、pageSize=20、redBlueFlagEnum.value=BLUE、可选 voucherCode。EFFECTIVE 可执行。取 voucherDetailList 的 productCode、transQty、transUomName、netPriceWithTax、netAmountWithTax，单仓一致才可推导表头仓库 |
+| GET /salesorder/query/{id}/{bookid} | 按需从 data.orderItems 补来源明细 ID。保留 order_item_sale.hycOrderDetailId，经 saleItemId 关联出库行。重复商品缺少可靠关联时阻止导入 |
 
-```json
-{
-	"appKey": "hyc-app-key-demo",
-	"appSecret": "hyc-app-secret-demo",
-	"bookId": "BOOK-9001"
-}
-```
+`POST /hyc/config/test` 按 CONFIG、TOKEN、BOOK、PROBE 诊断。商品只读探针固定 pageNo=1、pageSize=1。账套列表不可用时仍执行探针，结果同时给出 bookVerified、stage、errorCode、hint 和 tokenMode。
 
-- Response `data`: `openToken` (string, required), `expiresIn` (int seconds, positive).
-- Cassette: `cassettes/auth-token.json`.
+## 出库与恢复
 
-### 1.2 Query goods
+REAL 写入默认关闭。显式启用 syncSaleOutbound 并设置 outboundEnabledFrom 后，按单据日期检查起点，要求来源订单已全部出库并来自当前 REAL 账套。仅支持普通销售、蓝字、不开票、无折扣、单仓且有可靠来源明细的场景。上线前需核实税率和交易单位。FAKE 使用独立的 `FAKE:` 幂等键。
 
-- Endpoint: `POST /hyc/open/v2/goods/query`
-- Request: `{ "bookId", "pageIndex", "pageSize", "modifiedSince" }`
-- Response `data`: `{ "pageIndex", "pageSize", "totalCount", "hasMore", "list": [...] }`
-- Item fields: `inventoryCode` (required), `inventoryName` (required), `specification`, `barCode`, `unitName` (required), `categoryName`, `usages` (string array of HYC usage names such as `销售`, `采购`, `自制`, `耗用`), `taxRate`, `status` (`ENABLED` or `DISABLED`), `updatedAt`.
-- Cassettes: `cassettes/goods-page1.json`, `cassettes/goods-page2.json`, `cassettes/error-invalid-goods.json`.
-
-### 1.3 Query suppliers
-
-- Endpoint: `POST /hyc/open/v2/suppliers/query`
-- Request: `{ "bookId", "pageIndex", "pageSize", "modifiedSince" }`
-- Item fields: `supplierCode` (required), `supplierName` (required), `supplierClass` (required), `linkman`, `mobile`, `address`, `status` (`ENABLED` or `DISABLED`), `updatedAt`.
-- Cassette: `cassettes/suppliers-page1.json`.
-
-### 1.4 Query warehouses
-
-- Endpoint: `POST /hyc/open/v2/warehouses/query`
-- Request: `{ "bookId", "pageIndex", "pageSize", "modifiedSince" }`
-- Item fields: `warehouseCode` (required), `warehouseName` (required), `warehouseClass` (required), `linkman`, `mobile`, `status` (`ENABLED` or `DISABLED`), `updatedAt`.
-- Cassette: `cassettes/warehouses-page1.json`.
-
-### 1.5 Query customers
-
-- Endpoint: `POST /hyc/open/v2/customers/query`
-- Request: `{ "bookId", "pageIndex", "pageSize", "modifiedSince" }`
-- Item fields: `customerCode` (required), `customerName` (required), `customerClass`, `linkman`, `mobile`, `address`, `remark`, `status` (`ENABLED` or `DISABLED`), `updatedAt`.
-- Cassette: `cassettes/customers-page1.json`.
-
-### 1.6 Query sales orders
-
-- Endpoint: `POST /hyc/open/v2/sale-orders/query`
-- Request: `{ "bookId", "pageIndex", "pageSize", "modifiedSince" }`
-- Item fields: `orderId` (required), `orderCode` (required), `orderStatus` (required), `customerCode` (required), `warehouseCode` (required), `orderDate` (`yyyy-MM-dd`, required), `deliveryDate` (`yyyy-MM-dd`), `remark`, `updatedAt`, `details` (non-empty array).
-- Detail fields: `lineNo`, `inventoryCode` (required), `unitName` (required), `quantity` (decimal > 0, required), `unitPrice` (decimal >= 0, required), `amount` (decimal >= 0, required).
-- Cassette: `cassettes/sale-orders-page1.json`.
-
-### 1.7 Write back sales outbound delivery
-
-- Endpoint: `POST /hyc/open/v2/sale-outbounds/create`
-- Request:
-
-```json
-{
-	"bookId": "BOOK-9001",
-	"idempotencyKey": "IO-20261218100001",
-	"lansOutboundCode": "IO-20261218100001",
-	"lansSaleOrderCode": "HYC-SO-20261218-001",
-	"hycOrderId": "HYC-ORD-1001",
-	"hycOrderCode": "HYC-SO-20261218-001",
-	"customerCode": "HYC-C001",
-	"billDate": "2026-12-18",
-	"details": [
-		{
-			"inventoryCode": "HYC-G001",
-			"warehouseCode": "HYC-WH01",
-			"unitName": "件",
-			"quantity": 10,
-			"unitPrice": 120.00,
-			"amount": 1200.00
-		}
-	]
-}
-```
-
-- Response `data`: `hycBillId` (string, required), `hycBillNo` (string, required), `duplicate` (boolean).
-- Cassette: `cassettes/sale-outbound-create-ok.json`.
-
-## 2. LANS backend admin and query HTTP contracts
-
-All endpoints under `/hyc/**` require a valid JWT with `role_sys` or `role_qygly` and scope strictly to `LansTools.getEnterPriseId()`. All responses use `com.lans.scm.util.Result` (`{ code: 200, data, msg }`).
-
-| Method and path | Purpose | Request payload or params | Response `data` |
-| --- | --- | --- | --- |
-| `GET /hyc/config/get` | Read tenant config | None | Config view with `appSecretMasked` and `hasAppSecret` (never plaintext secret) |
-| `POST /hyc/config/save` | Save tenant config | Config payload; blank or masked `appSecret` retains stored ciphertext | Saved masked config view |
-| `POST /hyc/config/test` | Test HYC connectivity | Optional unsaved connection override or empty `{}` to use saved config | `{ ok, latencyMs, message, adapterMode }` |
-| `GET /hyc/mapping/list` | List field mappings | Optional `mappingType` | Array of `HycFieldMapping` rows |
-| `POST /hyc/mapping/save` | Upsert field mapping | `{ id?, mappingType, hycKey, lansValue, lansLabel?, isDefault, enabled, remark? }` | Saved `HycFieldMapping` |
-| `POST /hyc/mapping/delete` | Delete field mapping | `{ id }` | `true` |
-| `POST /hyc/sync/trigger` | Manual sync execution | `{ scope: "ALL"\|"MASTER"\|"GOODS"\|"SUPPLIER"\|"WAREHOUSE"\|"CUSTOMER"\|"SALE_ORDER"\|"SALE_OUTBOUND", fullSync?: boolean }` | Summary map with synced/skipped/failed counts per scope |
-| `POST /hyc/sync/retry` | Retry one failed item | `{ logId }` or `{ bizType, externalKey }` | Single retry result |
-| `GET /hyc/log/list` | Paginated sync logs | `currentPage`, `pageSize`, optional `syncType`, `status`, `bizKey` | MyBatis-Plus `Page<HycSyncLog>` (`records`, `total`, `size`) |
-| `GET /hyc/reconcile` | HYC vs LANS diff report | None | `{ balanced, checkedAt, enterpriseId, entities: [...], outboundWriteback: {...} }` |
-| `GET /sale/list` | Existing sales order list | Existing params plus optional `orderSource` (`INTERNAL`, `EXTERNAL`, `CHANJET_SYNC`) | Existing `Page<OrdersSale>` with `orderSource`, `hycOrderId`, `hycOrderCode` |
+- `POST /salesstockout/add/{bookid}` 发送 bookid、bizDate、code、bizTypeId、redBlueFlagEnum、noteTypeEnum、soldToCustCode、billToCustCode、warehouseCode、refVoucherId 和 detailList。明细含 productCode、warehouseCode、transQty、transUomName、price、amount、listPrice、discount、taxPct 和来源明细关联。序列号数量须匹配，缺批号的批次商品阻止发送。
+- PROCESSING 使用独立 claimToken。进入 SENDING 前冻结官方 JSON、SHA-256、目标账套与发送时间。成功必须取得 data.id，真实单号未知时留空。明确拒绝或预检失败进入 FAILED。超时、5xx、不可读响应、无 ID 或超期 SENDING 均进入 VERIFY_REQUIRED。禁止自动和手工重推。
+- `POST /hyc/outbound/verify` 传 externalKey 和 action。CHECK 仅查询 `POST /salesstockout/list/{bookid}`，按 voucherCode 数组查询，无结果再查 voucherExternalCode。CONFIRM_CREATED 会重新查询并校验单号、ID、客户、日期、来源和各行数量金额。查无结果不能证明未创建。只有管理员另行核实后才可提交 CONFIRM_ABSENT 和核实说明 note，状态转为可重试的 FAILED。

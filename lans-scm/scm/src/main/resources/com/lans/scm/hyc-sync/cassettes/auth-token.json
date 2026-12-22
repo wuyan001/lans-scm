@@ -1,8 +1,11 @@
 {
-  "code": "200",
-  "message": "success",
-  "data": {
-    "openToken": "hyc-tok-recorded-20261218-v2",
-    "expiresIn": 7200
+  "result": true,
+  "value": {
+    "accessToken": "fixture-access-01",
+    "refreshToken": "fixture-refresh-01",
+    "expiresIn": 7200,
+    "refreshExpiresIn": 86400,
+    "orgId": 901,
+    "userId": 902
   }
 }

@@ -10,7 +10,7 @@
 ## 2. Offline contracts and mapping approvals
 
 - [ ] `HycClient` is defined as a port with `RealHttpHycClient` and `FakeCassetteHycClient` adapters.
-- [ ] `HycWireMockContractTest` locks every HYC endpoint (auth, goods pagination, suppliers, warehouses, customers, sales orders, outbound write-back, and malformed-payload boundary rejection) over real HTTP against WireMock serving recorded cassettes.
+- [ ] `HycWireMockContractTest` and `chanjet_e2e.py` exercise every HYC endpoint (auth, goods pagination, suppliers, warehouses, customers, sales orders, outbound write-back, and malformed-payload boundary rejection) over real HTTP against WireMock serving synthetic cassettes.
 - [ ] `HycMappingApprovalTest` verifies deterministic mapping outputs against checked-in `.approved.json` baselines for goods usage, supplier class, warehouse org, customer, sales order, and outbound write-back payloads.
 
 ## 3. Real-process local end-to-end verification
@@ -19,7 +19,7 @@
 - [ ] Admin config save encrypts `appSecret` in `hyc_sync_config` and returns only a masked value from `GET /hyc/config/get`.
 - [ ] `POST /hyc/config/test` succeeds against WireMock.
 - [ ] Master data sync writes all four domains into existing LANS tables, maps usages/classes/orgs correctly, handles deactivation without physical delete, and is idempotent on re-run.
-- [ ] Sales order sync writes eligible `AUDITED` orders into `orders_sale` with `orderSource = 'CHANJET_SYNC'`, skips ineligible `DRAFT` orders, appears in `GET /sale/list?orderSource=CHANJET_SYNC`, and rejects overwrite after MRP starts.
+- [ ] Sales order sync writes eligible `EFFECTIVE` orders into `orders_sale` with `orderSource = 'CHANJET_SYNC'`, skips ineligible `DRAFT` orders, appears in `GET /sale/list?orderSource=CHANJET_SYNC`, and rejects overwrite after MRP starts.
 - [ ] Synced sales order completes real LANS downstream MRP generation and sales outbound creation (`POST /sale/mrp/generateMrpOrder` and `POST /sale/mrp/generateInvOutOrder`).
 - [ ] Outbound write-back pushes the completed outbound to WireMock with LANS outbound code idempotency and does not double-push on re-run.
 - [ ] `GET /hyc/reconcile` returns `balanced: true` with zero missing records and zero field mismatches.
@@ -38,3 +38,12 @@
 - [ ] `lans-scm-web` sales order list displays the `订单来源` column (`内部`, `外部`, `畅捷通同步`) and filters by `orderSource`.
 - [ ] `lans-scm-web` `好业财同步配置` page supports connection/switches/cron save, connection test, manual trigger, mapping CRUD, log viewing with single-item retry, and reconciliation diff display.
 - [ ] `pnpm typecheck` and `pnpm build` succeed in `lans-scm-web`.
+
+## 5. 高安全级别部署前检查
+
+- [ ] 新装依次执行 ddl/01 至 06，旧 043e0cf 库执行 03 至 06。迁移前备份，部署包不会自动执行 DDL。
+- [ ] 生产关闭 allow-test-base-url，设置独立 HYC_CRYPTO_KEY，通过 HTTPS 部署平台校验文件和消息回调。核验 APP_TEST 一秒内应答。
+- [ ] 在授权测试账套核实 TICKET 收票与轮换、只读权限、单据编号策略、来源关联、单位、税率、不开票和完成条件。
+- [ ] 两个实例同时刷新只请求一次。重复票据、乱序、错密钥及错应用均不能覆盖正式票据。
+- [ ] 关闭出库开关或早于起点时不发送。模拟超时、500、进程中断后逐单核查 WireMock 请求数，待核对单据仅可查询，核实一致后再登记成功。
+- [ ] 核对回写时间起点与历史单据范围，确认异常处理负责人，再逐租户启用。

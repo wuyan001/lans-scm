@@ -1,59 +1,60 @@
 {
-  "code": "200",
-  "message": "success",
+  "success": true,
+  "code": "openapi.e0000",
   "data": {
-    "pageIndex": 1,
-    "pageSize": 50,
-    "totalCount": 2,
-    "hasMore": false,
-    "list": [
+    "totalPage": 1,
+    "total": 2,
+    "rows": [
       {
-        "orderId": "HYC-ORD-1001",
-        "orderCode": "HYC-SO-20261218-001",
-        "orderStatus": "AUDITED",
-        "customerCode": "HYC-C001",
-        "warehouseCode": "HYC-WH02",
-        "orderDate": "2026-12-18",
-        "deliveryDate": "2026-12-19",
-        "remark": "好业财标准销售同步单",
-        "updatedAt": "2026-12-18 10:00:00",
-        "details": [
+        "id": 1001,
+        "code": "HYC-SO-20261218-001",
+        "voucherStatusEnum": {
+          "value": "EFFECTIVE"
+        },
+        "soldToCustCode": "HYC-C001",
+        "bizDate": "2026-12-18",
+        "expectedDeliveryDate": "2026-12-19",
+        "comments": "好业财标准销售同步单",
+        "voucherDetailList": [
           {
-            "lineNo": 1,
-            "inventoryCode": "HYC-G001",
-            "unitName": "盒",
-            "quantity": 10,
-            "unitPrice": 68.00,
-            "amount": 680.00
+            "productCode": "HYC-G001",
+            "warehouseCode": "HYC-WH02",
+            "transUomName": "盒",
+            "transQty": 10,
+            "netPriceWithTax": 68.0,
+            "netAmountWithTax": 680.0,
+            "taxPct": 0
           },
           {
-            "lineNo": 2,
-            "inventoryCode": "HYC-G005",
-            "unitName": "桶",
-            "quantity": 5,
-            "unitPrice": 120.00,
-            "amount": 600.00
+            "productCode": "HYC-G005",
+            "warehouseCode": "HYC-WH02",
+            "transUomName": "桶",
+            "transQty": 5,
+            "netPriceWithTax": 120.0,
+            "netAmountWithTax": 600.0,
+            "taxPct": 0
           }
         ]
       },
       {
-        "orderId": "HYC-ORD-1002",
-        "orderCode": "HYC-SO-20261218-002",
-        "orderStatus": "DRAFT",
-        "customerCode": "HYC-C002",
-        "warehouseCode": "HYC-WH02",
-        "orderDate": "2026-12-18",
-        "deliveryDate": "2026-12-20",
-        "remark": "草稿订单不应同步",
-        "updatedAt": "2026-12-18 10:05:00",
-        "details": [
+        "id": 1002,
+        "code": "HYC-SO-20261218-002",
+        "voucherStatusEnum": {
+          "value": "DRAFT"
+        },
+        "soldToCustCode": "HYC-C002",
+        "bizDate": "2026-12-18",
+        "expectedDeliveryDate": "2026-12-20",
+        "comments": "草稿订单不应同步",
+        "voucherDetailList": [
           {
-            "lineNo": 1,
-            "inventoryCode": "HYC-G001",
-            "unitName": "盒",
-            "quantity": 2,
-            "unitPrice": 68.00,
-            "amount": 136.00
+            "productCode": "HYC-G001",
+            "warehouseCode": "HYC-WH02",
+            "transUomName": "盒",
+            "transQty": 2,
+            "netPriceWithTax": 68.0,
+            "netAmountWithTax": 136.0,
+            "taxPct": 0
           }
         ]
       }

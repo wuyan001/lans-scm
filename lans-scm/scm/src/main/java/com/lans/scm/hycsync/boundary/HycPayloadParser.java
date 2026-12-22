@@ -1,390 +1,514 @@
 package com.lans.scm.hycsync.boundary;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.ObjectReader;
-import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.lans.scm.hycsync.exception.HycBoundaryException;
 import com.lans.scm.hycsync.model.*;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiFunction;
+import java.util.Set;
 
+/**
+ * Chanjet record parsers. Every method turns one official response into the internal model and
+ * rejects anything that would force the sync to guess (missing code/unit/usage, blank rows,
+ * non-numeric amounts). Envelope handling lives in {@link ChanjetWireParser}.
+ */
 @Component
 public class HycPayloadParser {
-    private static final String SUCCESS_CODE = "200";
-    private final ObjectReader jsonReader;
+    public static final Set<Integer> SUPPLIER_ROLES = Set.of(100101, 100400);
+    public static final Set<Integer> CUSTOMER_ROLES = Set.of(100001, 100400);
+    private static final String EP_TOKEN = "selfBuiltApp/generateToken";
+    private static final String EP_REFRESH = "auth/v2/refreshToken";
+    private static final String EP_PRODUCTS = "product/list";
+    private static final String EP_PARTIES = "party/custvendor/query";
+    private static final String EP_WAREHOUSES = "warehouse/list";
+    private static final String EP_ORDERS = "salesorder/list";
+    private static final String EP_ORDER_DETAIL = "salesorder/query";
+    private static final String EP_STOCKOUT_ADD = "salesstockout/add";
+    private static final String EP_STOCKOUT_LIST = "salesstockout/list";
+    private static final String EP_BOOKS = "book/findByEnterpriseId";
 
-    public HycPayloadParser(ObjectMapper objectMapper) {
-        this.jsonReader = objectMapper.reader()
-                .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-                .without(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES);
+    private final ChanjetWireParser wire;
+
+    public HycPayloadParser(ChanjetWireParser wire) {
+        this.wire = wire;
     }
 
-    public HycToken parseToken(String rawJson) {
-        JsonNode data = unwrapDataObject(rawJson, "auth/token");
-        String openToken = requiredString(data, "openToken", "data.openToken");
-        int expiresIn = requiredPositiveInt(data, "expiresIn", "data.expiresIn");
-        return new HycToken(openToken, expiresIn);
-    }
+    // ------------------------------------------------------------------ auth (two independent parsers)
 
-    public HycPage<HycGoodsRecord> parseGoodsPage(String rawJson) {
-        return parsePage(rawJson, "goods/query", this::parseGoodsItem);
-    }
-
-    public HycPage<HycSupplierRecord> parseSuppliersPage(String rawJson) {
-        return parsePage(rawJson, "suppliers/query", this::parseSupplierItem);
-    }
-
-    public HycPage<HycWarehouseRecord> parseWarehousesPage(String rawJson) {
-        return parsePage(rawJson, "warehouses/query", this::parseWarehouseItem);
-    }
-
-    public HycPage<HycCustomerRecord> parseCustomersPage(String rawJson) {
-        return parsePage(rawJson, "customers/query", this::parseCustomerItem);
-    }
-
-    public HycPage<HycSaleOrderRecord> parseSaleOrdersPage(String rawJson) {
-        return parsePage(rawJson, "sale-orders/query", this::parseSaleOrderItem);
-    }
-
-    public HycSaleOutboundAck parseSaleOutboundAck(String rawJson) {
-        JsonNode data = unwrapDataObject(rawJson, "sale-outbounds/create");
-        String hycBillId = requiredString(data, "hycBillId", "data.hycBillId");
-        String hycBillNo = requiredString(data, "hycBillNo", "data.hycBillNo");
-        boolean duplicate = data.has("duplicate") && !data.get("duplicate").isNull() && data.get("duplicate").asBoolean();
-        return new HycSaleOutboundAck(hycBillId, hycBillNo, duplicate);
-    }
-
-    private <T> HycPage<T> parsePage(String rawJson, String endpoint, BiFunction<JsonNode, String, T> itemParser) {
-        JsonNode data = unwrapDataObject(rawJson, endpoint);
-        int pageIndex = requiredPositiveInt(data, "pageIndex", "data.pageIndex");
-        int pageSize = requiredPositiveInt(data, "pageSize", "data.pageSize");
-        long totalCount = requiredNonNegativeLong(data, "totalCount", "data.totalCount");
-        if (!data.has("hasMore") || !data.get("hasMore").isBoolean()) {
-            throw new HycBoundaryException("INVALID_PAGE", endpoint + ": data.hasMore must be a boolean");
+    /**
+     * {@code POST /v1/common/auth/selfBuiltApp/generateToken}: {@code result == true} and
+     * {@code value.accessToken}. {@code expiresIn} may be a number or a numeric string.
+     */
+    public HycToken parseGeneratedToken(String rawJson) {
+        JsonNode root = wire.readRoot(rawJson, EP_TOKEN);
+        boolean result = root.path("result").isBoolean() ? root.path("result").asBoolean()
+                : "true".equalsIgnoreCase(root.path("result").asText(""));
+        if (!result) {
+            throw authFailure(root, EP_TOKEN);
         }
-        boolean hasMore = data.get("hasMore").asBoolean();
-        JsonNode listNode = data.get("list");
-        if (listNode == null || !listNode.isArray()) {
-            throw new HycBoundaryException("INVALID_PAGE", endpoint + ": data.list must be an array");
+        JsonNode value = root.get("value");
+        if (value == null || !value.isObject()) {
+            throw authFailure(root, EP_TOKEN);
         }
-        List<T> items = new ArrayList<>(listNode.size());
-        for (int i = 0; i < listNode.size(); i++) {
-            JsonNode item = listNode.get(i);
-            String path = "data.list[" + i + "]";
-            if (item == null || !item.isObject()) {
-                throw new HycBoundaryException("INVALID_ITEM", endpoint + ": " + path + " must be an object");
-            }
-            items.add(itemParser.apply(item, path));
-        }
-        return new HycPage<>(pageIndex, pageSize, totalCount, hasMore, items);
+        String accessToken = ChanjetWireParser.requiredText(value, "accessToken", "value");
+        long expiresIn = seconds(value, "expiresIn", 3600L);
+        String refreshToken = ChanjetWireParser.text(value, "refreshToken");
+        long refreshExpiresIn = seconds(value, "refreshExpiresIn", 0L);
+        return new HycToken(
+                accessToken,
+                expiresIn,
+                refreshToken,
+                refreshExpiresIn,
+                ChanjetWireParser.textOfNumber(value, "orgId"),
+                ChanjetWireParser.textOfNumber(value, "userId")
+        );
     }
 
-    private HycGoodsRecord parseGoodsItem(JsonNode node, String path) {
-        String inventoryCode = requiredString(node, "inventoryCode", path + ".inventoryCode");
-        String inventoryName = requiredString(node, "inventoryName", path + ".inventoryName");
-        String specification = optionalString(node, "specification");
-        String barCode = optionalString(node, "barCode");
-        String unitName = requiredString(node, "unitName", path + ".unitName");
-        String categoryName = optionalString(node, "categoryName");
-        List<String> usages = requiredStringList(node, "usages", path + ".usages");
-        String taxRate = optionalString(node, "taxRate");
-        HycRecordStatus status = HycRecordStatus.parse(optionalString(node, "status"), path + ".status");
-        String updatedAt = optionalString(node, "updatedAt");
+    /**
+     * {@code GET /auth/v2/refreshToken}: {@code code == "200"} and {@code result.access_token}.
+     * Rotation: a new {@code refresh_token} replaces the old one atomically.
+     */
+    public HycToken parseRefreshedToken(String rawJson) {
+        JsonNode root = wire.readRoot(rawJson, EP_REFRESH);
+        String code = ChanjetWireParser.text(root, "code");
+        if (code == null || !"200".equals(code.trim())) {
+            throw authFailure(root, EP_REFRESH);
+        }
+        JsonNode result = root.get("result");
+        if (result == null || !result.isObject()) {
+            throw authFailure(root, EP_REFRESH);
+        }
+        String accessToken = ChanjetWireParser.requiredText(result, "access_token", "result");
+        long expiresIn = seconds(result, "expires_in", 3600L);
+        String refreshToken = ChanjetWireParser.text(result, "refresh_token");
+        long refreshExpiresIn = seconds(result, "refresh_expires_in", 0L);
+        return new HycToken(
+                accessToken,
+                expiresIn,
+                refreshToken,
+                refreshExpiresIn,
+                ChanjetWireParser.textOfNumber(result, "org_id"),
+                ChanjetWireParser.textOfNumber(result, "user_id")
+        );
+    }
+
+    private HycBoundaryException authFailure(JsonNode root, String endpoint) {
+        String code = wire.upstreamCode(root);
+        String safe = ChanjetWireParser.normalizedCode(code);
+        throw new HycBoundaryException(
+                "AUTH_" + (safe == null ? "REJECTED" : safe),
+                endpoint + ": Chanjet authentication was refused (code=" + (safe == null ? "UNKNOWN" : safe) + ")"
+        );
+    }
+
+    private long seconds(JsonNode node, String field, long fallback) {
+        JsonNode v = node.get(field);
+        if (v == null || v.isNull()) {
+            return fallback;
+        }
+        if (v.isNumber()) {
+            return v.longValue();
+        }
+        try {
+            return Long.parseLong(v.asText().trim());
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
+    }
+
+    // ------------------------------------------------------------------ archives
+
+    public HycPage<HycGoodsRecord> parseGoodsPage(String rawJson, int pageIndex, int pageSize) {
+        return wire.parsePage(rawJson, EP_PRODUCTS, pageIndex, pageSize, this::parseGoodsItem);
+    }
+
+    public HycPage<HycSupplierRecord> parseSuppliersPage(String rawJson, int pageIndex, int pageSize) {
+        PartyPage parts = parsePartyPage(rawJson, pageIndex, pageSize, SUPPLIER_ROLES);
+        List<HycSupplierRecord> items = parts.rows().stream().map(p -> new HycSupplierRecord(
+                p.code(), p.name(), p.className(), p.linkman(), p.mobile(), p.address(), p.status(), p.updatedAt()
+        )).toList();
+        return new HycPage<>(pageIndex, pageSize, parts.count(), parts.hasMore(), items);
+    }
+
+    public HycPage<HycCustomerRecord> parseCustomersPage(String rawJson, int pageIndex, int pageSize) {
+        PartyPage parts = parsePartyPage(rawJson, pageIndex, pageSize, CUSTOMER_ROLES);
+        List<HycCustomerRecord> items = parts.rows().stream().map(p -> new HycCustomerRecord(
+                p.code(), p.name(), p.className(), p.linkman(), p.mobile(), p.address(), null, p.status(), p.updatedAt()
+        )).toList();
+        return new HycPage<>(pageIndex, pageSize, parts.count(), parts.hasMore(), items);
+    }
+
+    public HycPage<HycWarehouseRecord> parseWarehousesPage(String rawJson, int pageIndex, int pageSize) {
+        return wire.parsePage(rawJson, EP_WAREHOUSES, pageIndex, pageSize, this::parseWarehouseItem);
+    }
+
+    public HycPage<HycSaleOrderRecord> parseSaleOrdersPage(String rawJson, int pageIndex, int pageSize) {
+        return wire.parsePage(rawJson, EP_ORDERS, pageIndex, pageSize, this::parseSaleOrderItem);
+    }
+
+    public HycPage<HycSaleOutboundRecord> parseSaleOutboundsPage(String rawJson, int pageIndex, int pageSize) {
+        return wire.parsePage(rawJson, EP_STOCKOUT_LIST, pageIndex, pageSize, this::parseSaleOutboundRow);
+    }
+
+    HycGoodsRecord parseGoodsItem(JsonNode n, String path) {
+        String code = ChanjetWireParser.requiredText(n, "code", path);
+        String name = ChanjetWireParser.requiredText(n, "name", path);
+        JsonNode uom = n.get("baseUomId");
+        if (uom == null || !uom.isObject()) {
+            throw new HycBoundaryException("MISSING_FIELD", path + ".baseUomId is required");
+        }
+        String unit = ChanjetWireParser.requiredText(uom, "uomName", path + ".baseUomId");
+        List<String> usages = new ArrayList<>(4);
+        if (ChanjetWireParser.boolOf(n, "isSalable")) {
+            usages.add("销售");
+        }
+        if (ChanjetWireParser.boolOf(n, "isPurchasable")) {
+            usages.add("采购");
+        }
+        if (ChanjetWireParser.boolOf(n, "isMadeBySelf")) {
+            usages.add("自制");
+        }
+        if (ChanjetWireParser.boolOf(n, "isConsumedByProd")) {
+            usages.add("耗用");
+        }
+        if (usages.isEmpty()) {
+            throw new HycBoundaryException("GOODS_USAGE_EMPTY", path + ": goods " + code + " has no usage flag");
+        }
+        JsonNode category = n.get("parentId");
         return new HycGoodsRecord(
-                inventoryCode,
-                inventoryName,
-                specification,
-                barCode,
-                unitName,
-                categoryName,
+                code,
+                name,
+                ChanjetWireParser.text(n, "specNo"),
+                ChanjetWireParser.firstText(n, "productBarcode", "baseUomBarcode"),
+                unit,
+                category != null && category.isObject() ? ChanjetWireParser.text(category, "name") : null,
                 usages,
-                taxRate,
-                status,
-                updatedAt
+                ChanjetWireParser.textOfNumber(n, "taxRate"),
+                ChanjetWireParser.status(n, path),
+                ChanjetWireParser.stamp(n, "lastUpdatedStamp", "updatedStamp"),
+                ChanjetWireParser.boolOf(n, "lotCtrlEnabled")
         );
     }
 
-    private HycSupplierRecord parseSupplierItem(JsonNode node, String path) {
-        return new HycSupplierRecord(
-                requiredString(node, "supplierCode", path + ".supplierCode"),
-                requiredString(node, "supplierName", path + ".supplierName"),
-                requiredString(node, "supplierClass", path + ".supplierClass"),
-                optionalString(node, "linkman"),
-                optionalString(node, "mobile"),
-                optionalString(node, "address"),
-                HycRecordStatus.parse(optionalString(node, "status"), path + ".status"),
-                optionalString(node, "updatedAt")
+    private record PartyRow(String code, String name, String className, String linkman, String mobile,
+                            String address, HycRecordStatus status, String updatedAt) {
+    }
+
+    private record PartyPage(List<PartyRow> rows, long count, boolean hasMore) {
+    }
+
+    private PartyPage parsePartyPage(String rawJson, int pageIndex, int pageSize, Set<Integer> roles) {
+        JsonNode root = wire.readRoot(rawJson, EP_PARTIES);
+        wire.requireSuccess(root, EP_PARTIES);
+        JsonNode rows = wire.requireRows(root, EP_PARTIES);
+        List<PartyRow> items = new ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            JsonNode row = rows.get(i);
+            String path = "data.rows[" + i + "]";
+            if (row == null || !row.isObject()) {
+                throw new HycBoundaryException("INVALID_ITEM", EP_PARTIES + ": " + path + " must be an object");
+            }
+            if (!roleMatches(row, roles)) {
+                continue;
+            }
+            items.add(parseParty(row, path));
+        }
+        JsonNode data = root.get("data");
+        int totalPage = ChanjetWireParser.intOf(data, "totalPage", 0);
+        long count = ChanjetWireParser.longOf(data, "count", items.size());
+        boolean hasMore = totalPage > 0 ? pageIndex < totalPage : rows.size() >= pageSize;
+        return new PartyPage(items, count, hasMore);
+    }
+
+    /** Secondary role check: a row carrying a role outside the requested set is dropped. */
+    private boolean roleMatches(JsonNode row, Set<Integer> roles) {
+        JsonNode role = row.get("partyRoleTypeId");
+        if (role == null || role.isNull()) {
+            return true;
+        }
+        if (role.isObject()) {
+            role = role.get("id");
+            if (role == null || role.isNull()) {
+                return true;
+            }
+        }
+        int value;
+        try {
+            value = role.asInt();
+        } catch (RuntimeException ex) {
+            return true;
+        }
+        return roles.contains(value);
+    }
+
+    private PartyRow parseParty(JsonNode n, String path) {
+        String code = ChanjetWireParser.requiredText(n, "code", path);
+        String name = ChanjetWireParser.firstText(n, "name", "partyName");
+        if (name == null) {
+            throw new HycBoundaryException("MISSING_FIELD", path + ".name is required");
+        }
+        JsonNode category = n.get("partyCategory");
+        String className = category != null && category.isObject() ? ChanjetWireParser.text(category, "name") : null;
+        JsonNode contacts = n.get("custVendorContactList");
+        String linkman = null;
+        String mobile = null;
+        String address = null;
+        if (contacts != null && contacts.isArray()) {
+            for (JsonNode c : contacts) {
+                if (c == null || !c.isObject()) {
+                    continue;
+                }
+                linkman = ChanjetWireParser.firstText(c, "contactName");
+                if (linkman != null) {
+                    mobile = ChanjetWireParser.firstText(c, "mobile", "telephone");
+                    address = joinAddress(ChanjetWireParser.text(c, "address1"), ChanjetWireParser.text(c, "address2"));
+                    break;
+                }
+            }
+        }
+        return new PartyRow(
+                code,
+                name,
+                className,
+                linkman,
+                mobile,
+                address,
+                ChanjetWireParser.status(n, path),
+                ChanjetWireParser.stamp(n, "lastUpdatedStamp", "updatedStamp")
         );
     }
 
-    private HycWarehouseRecord parseWarehouseItem(JsonNode node, String path) {
+    private static String joinAddress(String a, String b) {
+        if (a == null) {
+            return b;
+        }
+        return b == null ? a : a + " " + b;
+    }
+
+    HycWarehouseRecord parseWarehouseItem(JsonNode n, String path) {
+        String code = ChanjetWireParser.requiredText(n, "code", path);
+        String name = ChanjetWireParser.requiredText(n, "name", path);
+        JsonNode category = n.get("warehouseCategoryId");
+        String className = category != null && category.isObject() && ChanjetWireParser.text(category, "name") != null
+                ? ChanjetWireParser.text(category, "name")
+                : "未分类";
+        JsonNode contact = n.get("warehouseContact");
+        String linkman = null;
+        String mobile = null;
+        if (contact != null && contact.isObject()) {
+            linkman = ChanjetWireParser.firstText(contact, "shipperName");
+            mobile = ChanjetWireParser.firstText(contact, "shipperMobile");
+        }
         return new HycWarehouseRecord(
-                requiredString(node, "warehouseCode", path + ".warehouseCode"),
-                requiredString(node, "warehouseName", path + ".warehouseName"),
-                requiredString(node, "warehouseClass", path + ".warehouseClass"),
-                optionalString(node, "linkman"),
-                optionalString(node, "mobile"),
-                HycRecordStatus.parse(optionalString(node, "status"), path + ".status"),
-                optionalString(node, "updatedAt")
+                code,
+                name,
+                className,
+                linkman,
+                mobile,
+                ChanjetWireParser.status(n, path),
+                ChanjetWireParser.stamp(n, "lastUpdatedStamp", "updatedStamp")
         );
     }
 
-    private HycCustomerRecord parseCustomerItem(JsonNode node, String path) {
-        return new HycCustomerRecord(
-                requiredString(node, "customerCode", path + ".customerCode"),
-                requiredString(node, "customerName", path + ".customerName"),
-                optionalString(node, "customerClass"),
-                optionalString(node, "linkman"),
-                optionalString(node, "mobile"),
-                optionalString(node, "address"),
-                optionalString(node, "remark"),
-                HycRecordStatus.parse(optionalString(node, "status"), path + ".status"),
-                optionalString(node, "updatedAt")
-        );
-    }
-
-    private HycSaleOrderRecord parseSaleOrderItem(JsonNode node, String path) {
-        String orderId = requiredString(node, "orderId", path + ".orderId");
-        String orderCode = requiredString(node, "orderCode", path + ".orderCode");
-        String orderStatus = requiredString(node, "orderStatus", path + ".orderStatus");
-        String customerCode = requiredString(node, "customerCode", path + ".customerCode");
-        String warehouseCode = requiredString(node, "warehouseCode", path + ".warehouseCode");
-        LocalDate orderDate = requiredDate(node, "orderDate", path + ".orderDate");
-        LocalDate deliveryDate = optionalDate(node, "deliveryDate", path + ".deliveryDate");
-        String remark = optionalString(node, "remark");
-        String updatedAt = optionalString(node, "updatedAt");
-
-        JsonNode detailsNode = node.get("details");
+    HycSaleOrderRecord parseSaleOrderItem(JsonNode n, String path) {
+        JsonNode id = n.get("id");
+        if (id == null || id.isNull() || id.asText().isBlank()) {
+            throw new HycBoundaryException("MISSING_FIELD", path + ".id is required");
+        }
+        String orderId = id.asText().trim();
+        String code = ChanjetWireParser.requiredText(n, "code", path);
+        String status = ChanjetWireParser.enumValue(n.get("voucherStatusEnum"));
+        if (status == null) {
+            throw new HycBoundaryException("MISSING_FIELD", path + ".voucherStatusEnum is required");
+        }
+        String customerCode = ChanjetWireParser.requiredText(n, "soldToCustCode", path);
+        JsonNode detailsNode = n.get("voucherDetailList");
         if (detailsNode == null || !detailsNode.isArray() || detailsNode.isEmpty()) {
-            throw new HycBoundaryException("EMPTY_DETAILS", path + ".details must be a non-empty array");
+            throw new HycBoundaryException("EMPTY_DETAILS", path + ".voucherDetailList must be a non-empty array");
         }
         List<HycSaleOrderDetailRecord> details = new ArrayList<>(detailsNode.size());
+        Set<String> lineWarehouses = new java.util.LinkedHashSet<>();
         for (int i = 0; i < detailsNode.size(); i++) {
             JsonNode d = detailsNode.get(i);
-            String dPath = path + ".details[" + i + "]";
+            String dPath = path + ".voucherDetailList[" + i + "]";
             if (d == null || !d.isObject()) {
                 throw new HycBoundaryException("INVALID_DETAIL", dPath + " must be an object");
             }
-            int lineNo = d.has("lineNo") && !d.get("lineNo").isNull()
-                    ? requiredPositiveInt(d, "lineNo", dPath + ".lineNo")
-                    : i + 1;
-            String inventoryCode = requiredString(d, "inventoryCode", dPath + ".inventoryCode");
-            String unitName = requiredString(d, "unitName", dPath + ".unitName");
-            BigDecimal quantity = requiredPositiveDecimal(d, "quantity", dPath + ".quantity");
-            BigDecimal unitPrice = requiredNonNegativeDecimal(d, "unitPrice", dPath + ".unitPrice");
-            BigDecimal amount = requiredNonNegativeDecimal(d, "amount", dPath + ".amount");
-            details.add(new HycSaleOrderDetailRecord(lineNo, inventoryCode, unitName, quantity, unitPrice, amount));
+            String lineWarehouse = ChanjetWireParser.text(d, "warehouseCode");
+            if (lineWarehouse != null) {
+                lineWarehouses.add(lineWarehouse);
+            }
+            details.add(new HycSaleOrderDetailRecord(
+                    i + 1,
+                    ChanjetWireParser.requiredText(d, "productCode", dPath),
+                    ChanjetWireParser.requiredText(d, "transUomName", dPath),
+                    ChanjetWireParser.positiveDecimal(d, "transQty", dPath),
+                    ChanjetWireParser.nonNegativeDecimal(d, "netPriceWithTax", dPath),
+                    ChanjetWireParser.nonNegativeDecimal(d, "netAmountWithTax", dPath),
+                    ChanjetWireParser.textOfNumber(d, "id"),
+                    lineWarehouse,
+                    ChanjetWireParser.decimal(d, "taxPct", dPath, false),
+                    ChanjetWireParser.boolOf(d, "freeGift")
+            ));
+        }
+        // Header warehouse may be absent in list replies: a single line warehouse is derived,
+        // several different ones stay unresolved and are rejected downstream.
+        String headerWarehouse = ChanjetWireParser.text(n, "warehouseCode");
+        if (headerWarehouse == null && details.stream().allMatch(d -> d.warehouseCode() != null)) {
+            headerWarehouse = lineWarehouses.size() == 1 ? lineWarehouses.iterator().next() : null;
         }
         return new HycSaleOrderRecord(
                 orderId,
-                orderCode,
-                orderStatus,
+                code,
+                status,
                 customerCode,
-                warehouseCode,
-                orderDate,
-                deliveryDate,
-                remark,
-                updatedAt,
+                headerWarehouse,
+                ChanjetWireParser.date(n, "bizDate", path, true),
+                ChanjetWireParser.date(n, "expectedDeliveryDate", path, false),
+                ChanjetWireParser.text(n, "comments"),
+                null,
                 details
         );
     }
 
-    private JsonNode unwrapDataObject(String rawJson, String endpoint) {
-        if (rawJson == null || rawJson.isBlank()) {
-            throw new HycBoundaryException("EMPTY_RESPONSE", endpoint + ": response body is blank");
+    /**
+     * {@code GET /salesorder/query/{id}/{bookid}}: returns the detail lines with their official
+     * {@code orderItems[].id}. The caller matches them to the list rows by product code in order.
+     */
+    public List<HycSaleOrderDetailRecord> parseSaleOrderDetail(String rawJson) {
+        JsonNode root = wire.readRoot(rawJson, EP_ORDER_DETAIL);
+        wire.requireSuccess(root, EP_ORDER_DETAIL);
+        JsonNode data = wire.dataObject(root, EP_ORDER_DETAIL);
+        JsonNode items = data.get("orderItems");
+        if (items == null || !items.isArray()) {
+            throw new HycBoundaryException("MISSING_FIELD", EP_ORDER_DETAIL + ": data.orderItems must be an array");
         }
-        JsonNode root;
-        try {
-            root = jsonReader.readTree(rawJson);
-        } catch (JsonProcessingException ex) {
-            throw new HycBoundaryException("MALFORMED_JSON", endpoint + ": invalid JSON payload", ex);
-        }
-        if (root == null || !root.isObject()) {
-            throw new HycBoundaryException("INVALID_ENVELOPE", endpoint + ": root payload must be a JSON object");
-        }
-        JsonNode codeNode = root.get("code");
-        if (codeNode == null || codeNode.isNull()) {
-            throw new HycBoundaryException("MISSING_CODE", endpoint + ": envelope code is missing");
-        }
-        String code = codeNode.asText().trim();
-        if (!SUCCESS_CODE.equals(code)) {
-            String safeCode = code.replaceAll("[^A-Za-z0-9_.-]", "");
-            if (safeCode.isEmpty()) {
-                safeCode = "UNKNOWN";
+        List<HycSaleOrderDetailRecord> out = new ArrayList<>(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            JsonNode it = items.get(i);
+            String path = "data.orderItems[" + i + "]";
+            if (it == null || !it.isObject()) {
+                throw new HycBoundaryException("INVALID_DETAIL", path + " must be an object");
             }
-            throw new HycBoundaryException(
-                    "HYC_ERROR_" + safeCode,
-                    endpoint + ": HYC returned non-200 code=" + safeCode
-            );
-        }
-        JsonNode data = root.get("data");
-        if (data == null || !data.isObject()) {
-            throw new HycBoundaryException("MISSING_DATA", endpoint + ": envelope data must be a JSON object");
-        }
-        return data;
-    }
-
-    private String requiredString(JsonNode node, String field, String fieldPath) {
-        JsonNode value = node.get(field);
-        if (value == null || value.isNull() || !value.isValueNode()) {
-            throw new HycBoundaryException("MISSING_FIELD", fieldPath + " is required");
-        }
-        String text = value.asText().trim();
-        if (text.isEmpty()) {
-            throw new HycBoundaryException("BLANK_FIELD", fieldPath + " must not be blank");
-        }
-        return text;
-    }
-
-    private String optionalString(JsonNode node, String field) {
-        JsonNode value = node.get(field);
-        if (value == null || value.isNull()) {
-            return null;
-        }
-        String text = value.asText().trim();
-        return text.isEmpty() ? null : text;
-    }
-
-    private List<String> requiredStringList(JsonNode node, String field, String fieldPath) {
-        JsonNode arr = node.get(field);
-        if (arr == null || !arr.isArray() || arr.isEmpty()) {
-            throw new HycBoundaryException("MISSING_FIELD", fieldPath + " must be a non-empty array");
-        }
-        List<String> out = new ArrayList<>(arr.size());
-        for (int i = 0; i < arr.size(); i++) {
-            JsonNode el = arr.get(i);
-            if (el == null || !el.isTextual() || el.asText().isBlank()) {
-                throw new HycBoundaryException("INVALID_FIELD", fieldPath + "[" + i + "] must be a non-blank string");
+            JsonNode id = it.get("id");
+            String detailId = id == null || id.isNull() ? null : id.asText().trim();
+            if (detailId == null || detailId.isBlank()) {
+                throw new HycBoundaryException("MISSING_FIELD", path + ".id is required");
             }
-            out.add(el.asText().trim());
+            JsonNode product = it.get("product");
+            String productCode = product != null && product.isObject() ? ChanjetWireParser.text(product, "code") : null;
+            JsonNode uom = it.get("transUomId");
+            JsonNode warehouse = it.get("warehouse");
+            out.add(new HycSaleOrderDetailRecord(
+                    i + 1,
+                    productCode,
+                    uom != null && uom.isObject() ? ChanjetWireParser.text(uom, "uomName") : null,
+                    ChanjetWireParser.positiveDecimal(it, "transQty", path),
+                    ChanjetWireParser.nonNegativeDecimal(it, "price", path),
+                    ChanjetWireParser.nonNegativeDecimal(it, "amount", path),
+                    detailId,
+                    warehouse != null && warehouse.isObject() ? ChanjetWireParser.text(warehouse, "code") : null,
+                    ChanjetWireParser.decimal(it, "taxPct", path, false),
+                    ChanjetWireParser.boolOf(it, "isFreeGift")
+            ));
         }
         return out;
     }
 
-    private int requiredPositiveInt(JsonNode node, String field, String fieldPath) {
-        int parsed = readExactInt(node, field, fieldPath);
-        if (parsed <= 0) {
-            throw new HycBoundaryException("INVALID_NUMBER", fieldPath + " must be > 0, got: " + parsed);
+    // ------------------------------------------------------------------ write-back
+
+    /** Official add acknowledgement: success envelope with {@code data.id}. */
+    public HycSaleOutboundAck parseSaleOutboundAck(String rawJson) {
+        JsonNode root = wire.readRoot(rawJson, EP_STOCKOUT_ADD);
+        if ("false".equalsIgnoreCase(root.path("success").asText())) {
+            throw rejected(root);
         }
-        return parsed;
+        if (!wire.isSuccess(root) || !wire.codeOk(root, true)) {
+            throw new HycBoundaryException("UNKNOWN_ACK", "Unrecognized outbound acknowledgement");
+        }
+        JsonNode data = root.get("data");
+        JsonNode id = data == null ? null : data.get("id");
+        if (id == null || id.isNull() || id.asText().isBlank()) {
+            throw new HycBoundaryException("MISSING_BILL_ID", EP_STOCKOUT_ADD + ": success envelope without data.id");
+        }
+        return new HycSaleOutboundAck(id.asText().trim(), null, false);
     }
 
-    private long requiredNonNegativeLong(JsonNode node, String field, String fieldPath) {
-        long parsed = readExactLong(node, field, fieldPath);
-        if (parsed < 0) {
-            throw new HycBoundaryException("INVALID_NUMBER", fieldPath + " must be >= 0, got: " + parsed);
-        }
-        return parsed;
-    }
-
-    private int readExactInt(JsonNode node, String field, String fieldPath) {
-        return readIntegralNumber(node, field, fieldPath, Integer.MIN_VALUE, Integer.MAX_VALUE).intValueExact();
-    }
-
-    private long readExactLong(JsonNode node, String field, String fieldPath) {
-        return readIntegralNumber(node, field, fieldPath, Long.MIN_VALUE, Long.MAX_VALUE).longValueExact();
-    }
-
-    private BigInteger readIntegralNumber(
-            JsonNode node,
-            String field,
-            String fieldPath,
-            long minInclusive,
-            long maxInclusive
-    ) {
-        JsonNode value = node.get(field);
-        if (value == null || value.isNull()) {
-            throw new HycBoundaryException("MISSING_FIELD", fieldPath + " is required");
-        }
-        if (!value.isIntegralNumber()) {
-            throw new HycBoundaryException(
-                    "INVALID_NUMBER",
-                    fieldPath + " must be an integer, got: " + value.asText()
-            );
-        }
-        BigDecimal decimal = value.decimalValue();
-        BigInteger exact;
+    /** Builds the explicit-rejection exception for a non-success add envelope (never includes the body). */
+    public com.lans.scm.hycsync.exception.HycOutboundRejectedException rejected(String rawJson) {
+        JsonNode root;
         try {
-            exact = decimal.toBigIntegerExact();
-        } catch (ArithmeticException ex) {
-            throw new HycBoundaryException(
-                    "INVALID_NUMBER",
-                    fieldPath + " must be a whole number, got: " + decimal.toPlainString(),
-                    ex
-            );
+            root = wire.readTree(rawJson, EP_STOCKOUT_ADD);
+        } catch (HycBoundaryException ex) {
+            return new com.lans.scm.hycsync.exception.HycOutboundRejectedException("HYC_REJECTED", ex.getMessage());
         }
-        if (exact.compareTo(BigInteger.valueOf(minInclusive)) < 0
-                || exact.compareTo(BigInteger.valueOf(maxInclusive)) > 0) {
-            throw new HycBoundaryException(
-                    "INVALID_NUMBER",
-                    fieldPath + " is out of range, got: " + decimal.toPlainString()
-            );
-        }
-        return exact;
+        return rejected(root);
     }
 
-    private BigDecimal requiredPositiveDecimal(JsonNode node, String field, String fieldPath) {
-        BigDecimal value = parseDecimal(node, field, fieldPath);
-        if (value.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new HycBoundaryException("INVALID_NUMBER", fieldPath + " must be > 0, got: " + value);
+    private com.lans.scm.hycsync.exception.HycOutboundRejectedException rejected(JsonNode root) {
+        String code = ChanjetWireParser.normalizedCode(wire.upstreamCode(root));
+
+        StringBuilder sb = new StringBuilder(EP_STOCKOUT_ADD).append(": Chanjet refused the outbound");
+        if (code != null) {
+            sb.append(" (code=").append(code).append(")");
         }
-        return value;
+        return new com.lans.scm.hycsync.exception.HycOutboundRejectedException(
+                "HYC_REJECTED" + (code == null ? "" : "_" + code), sb.toString());
     }
 
-    private BigDecimal requiredNonNegativeDecimal(JsonNode node, String field, String fieldPath) {
-        BigDecimal value = parseDecimal(node, field, fieldPath);
-        if (value.compareTo(BigDecimal.ZERO) < 0) {
-            throw new HycBoundaryException("INVALID_NUMBER", fieldPath + " must be >= 0, got: " + value);
-        }
-        return value;
-    }
-
-    private BigDecimal parseDecimal(JsonNode node, String field, String fieldPath) {
-        JsonNode value = node.get(field);
-        if (value == null || value.isNull()) {
-            throw new HycBoundaryException("MISSING_FIELD", fieldPath + " is required");
-        }
-        try {
-            if (value.isNumber()) {
-                return value.decimalValue();
+    HycSaleOutboundRecord parseSaleOutboundRow(JsonNode n, String path) {
+        JsonNode id = n.get("id");
+        JsonNode details = n.get("voucherDetailList");
+        List<HycSaleOutboundRecord.Line> lines = new ArrayList<>();
+        if (details != null && details.isArray()) {
+            for (JsonNode d : details) {
+                if (d == null || !d.isObject()) {
+                    continue;
+                }
+                lines.add(new HycSaleOutboundRecord.Line(
+                        ChanjetWireParser.text(d, "productCode"),
+                        ChanjetWireParser.text(d, "warehouseCode"),
+                        ChanjetWireParser.decimal(d, "transQty", path, false),
+                        ChanjetWireParser.decimal(d, "netAmountWithTax", path, false)
+                ));
             }
-            if (value.isTextual() && !value.asText().isBlank()) {
-                return new BigDecimal(value.asText().trim());
+        }
+        return new HycSaleOutboundRecord(
+                id == null || id.isNull() ? null : id.asText().trim(),
+                ChanjetWireParser.text(n, "code"),
+                ChanjetWireParser.text(n, "externalCode"),
+                ChanjetWireParser.date(n, "bizDate", path, false),
+                ChanjetWireParser.text(n, "soldToCustCode"),
+                ChanjetWireParser.text(n, "soldToCustName"),
+                ChanjetWireParser.textOfNumber(n, "refVoucherId"),
+                ChanjetWireParser.text(n, "refVoucherCode"),
+                ChanjetWireParser.enumValue(n.get("voucherStatusEnum")),
+                ChanjetWireParser.enumValue(n.get("redBlueFlagEnum")),
+                lines
+        );
+    }
+
+    // ------------------------------------------------------------------ books
+
+    /**
+     * {@code GET /book/findByEnterpriseId}: a root-level array of {@code {tenant:{id,...}}}.
+     * Returns the ids as text (64-bit safe).
+     */
+    public List<String> parseBookIds(String rawJson) {
+        JsonNode root = wire.readTree(rawJson, EP_BOOKS);
+        if (root == null || !root.isArray()) {
+            throw new HycBoundaryException("INVALID_ENVELOPE", EP_BOOKS + ": root payload must be a JSON array");
+        }
+        List<String> ids = new ArrayList<>(root.size());
+        for (JsonNode item : root) {
+            JsonNode tenant = item == null ? null : item.get("tenant");
+            JsonNode id = tenant == null ? null : tenant.get("id");
+            if (id != null && !id.isNull()) {
+                ids.add(id.asText().trim());
             }
-        } catch (NumberFormatException ex) {
-            throw new HycBoundaryException("INVALID_NUMBER", fieldPath + " is not a valid decimal", ex);
         }
-        throw new HycBoundaryException("INVALID_NUMBER", fieldPath + " must be a valid decimal");
-    }
-
-    private LocalDate requiredDate(JsonNode node, String field, String fieldPath) {
-        String text = requiredString(node, field, fieldPath);
-        try {
-            return LocalDate.parse(text);
-        } catch (DateTimeParseException ex) {
-            throw new HycBoundaryException("INVALID_DATE", fieldPath + " must match yyyy-MM-dd, got: " + text, ex);
-        }
-    }
-
-    private LocalDate optionalDate(JsonNode node, String field, String fieldPath) {
-        String text = optionalString(node, field);
-        if (text == null) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(text);
-        } catch (DateTimeParseException ex) {
-            throw new HycBoundaryException("INVALID_DATE", fieldPath + " must match yyyy-MM-dd, got: " + text, ex);
-        }
+        return ids;
     }
 }

@@ -31,6 +31,28 @@ public class HycSyncConfig {
     @TableField("appSecretEncrypted")
     private String appSecretEncrypted;
 
+    /** AUTO / TICKET / CERTIFICATE / STATIC (see {@link com.lans.scm.hycsync.model.HycTokenMode}). */
+    @TableField("tokenMode")
+    private String tokenMode = "AUTO";
+
+    @TableField(value = "certificateEncrypted", updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
+    private String certificateEncrypted;
+
+    @TableField(value = "encryptKeyEncrypted", updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
+    private String encryptKeyEncrypted;
+
+    @TableField(value = "openTokenEncrypted", updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
+    private String openTokenEncrypted;
+
+    /** Bumped whenever appKey/appSecret/certificate/encryptKey change; the auth state must match it. */
+    @TableField("credentialVersion")
+    private Long credentialVersion = 0L;
+
+    /** Real write-backs are only allowed for outbound bills dated at or after this instant. */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @TableField(value = "outboundEnabledFrom", updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
+    private Date outboundEnabledFrom;
+
     @TableField("adapterMode")
     private String adapterMode = "REAL";
 
@@ -61,8 +83,9 @@ public class HycSyncConfig {
     @TableField("syncSaleOrder")
     private Boolean syncSaleOrder = Boolean.TRUE;
 
+    /** Off by default: enabling real Chanjet auth must never start pushing historical outbounds. */
     @TableField("syncSaleOutbound")
-    private Boolean syncSaleOutbound = Boolean.TRUE;
+    private Boolean syncSaleOutbound = Boolean.FALSE;
 
     @TableField("masterCron")
     private String masterCron = "0 */30 * * * ?";

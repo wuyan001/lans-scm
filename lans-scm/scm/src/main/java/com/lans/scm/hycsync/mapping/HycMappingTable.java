@@ -3,6 +3,7 @@ package com.lans.scm.hycsync.mapping;
 import com.lans.scm.common.DeptType;
 import com.lans.scm.common.MaterialTypes;
 import com.lans.scm.common.SupplierType;
+import com.lans.scm.hycsync.exception.HycSyncException;
 import com.lans.scm.hycsync.model.HycMappingType;
 
 import java.util.*;
@@ -63,7 +64,7 @@ public final class HycMappingTable {
                         continue;
                     }
                     explicit.computeIfAbsent(type, t -> new LinkedHashMap<>()).put(key, value);
-                    if (rule.isDefault()) {
+                    if (rule.isDefault() && type != HycMappingType.ORDER_STATUS) {
                         defaultFallbacks.putIfAbsent(type, value);
                     }
                 } else {
@@ -103,7 +104,7 @@ public final class HycMappingTable {
             }
         }
         for (Map.Entry<String, String> rule : unitRules.entrySet()) {
-            if (!explicitUnitRules.containsKey(rule.getKey())) {
+            if (!explicitUnitRules.containsKey(rule.getKey()) && !explicitUnitRules.containsValue(rule.getValue())) {
                 index.computeIfAbsent(rule.getValue(), k -> new ArrayList<>()).add(rule.getKey());
             }
         }
@@ -161,19 +162,13 @@ public final class HycMappingTable {
     }
 
     /**
-     * Outbound (LANS -> HYC) unit resolution. Inbound rules run HYC -> LANS and
-     * must not be applied again in that direction, so the enabled UNIT rules are
-     * reversed: the HYC unit name whose rule maps to the LANS unit name is used.
-     * <ul>
-     *   <li>several HYC names map to one LANS name (for example 千克, 公斤 and
-     *       kg all map to {@code kg}): a tenant's explicit rule wins; among
-     *       built-in rules the first in declaration order is the canonical HYC
-     *       name ({@code 千克} for {@code kg});</li>
-     *   <li>a LANS name produced only by its own identity rule (盒 -> 盒) stays
-     *       as is;</li>
-     *   <li>no enabled rule produces the LANS name: the trimmed LANS name is sent
-     *       unchanged.</li>
-     * </ul>
+     * Outbound (LANS -> HYC) unit resolution: the reverse of the enabled inbound UNIT rules.
+     * <p>
+     * <b>Strict:</b> the reverse mapping must be unique. When several HYC unit names map to the
+     * same LANS name (for example 千克, 公斤 and kg for {@code kg}), the tenant must configure an
+     * explicit rule naming the HYC unit of this book; guessing the first candidate risks a wrong
+     * unit on a real voucher, so an ambiguous name is rejected with {@code AMBIGUOUS_UNIT_MAPPING}.
+     * A LANS name no rule produces is sent unchanged.
      */
     public String resolveOutboundUnit(String lansUnitName) {
         if (lansUnitName == null) {
@@ -184,7 +179,23 @@ public final class HycMappingTable {
         if (candidates == null || candidates.isEmpty()) {
             return trimmed;
         }
-        return candidates.get(0);
+        LinkedHashSet<String> distinct = new LinkedHashSet<>(candidates);
+        if (distinct.size() > 1) {
+            throw new HycSyncException(
+                    "AMBIGUOUS_UNIT_MAPPING",
+                    "LANS unit '" + trimmed + "' maps back to several HYC units " + distinct
+                            + "; configure one explicit UNIT rule (hycKey = HYC unit name, lansValue = '" + trimmed + "')"
+            );
+        }
+        return distinct.iterator().next();
+    }
+
+    /** Candidates of the reverse index, for diagnostics; the first item is what a unique rule resolves to. */
+    public List<String> outboundUnitCandidates(String lansUnitName) {
+        if (lansUnitName == null) {
+            return List.of();
+        }
+        return unitKeysByLansValue.getOrDefault(lansUnitName.trim(), List.of());
     }
 
     public boolean isOrderStatusEligible(String hycOrderStatus) {
@@ -250,7 +261,10 @@ public final class HycMappingTable {
         unit.put("箱", "箱");
         map.put(HycMappingType.UNIT, Collections.unmodifiableMap(unit));
 
+        // Official voucherStatusEnum: only EFFECTIVE orders are executable by default.
+        // AUDITED stays for books still returning the legacy status.
         Map<String, String> orderStatus = new LinkedHashMap<>();
+        orderStatus.put("EFFECTIVE", ELIGIBLE_ORDER_STATUS);
         orderStatus.put("AUDITED", ELIGIBLE_ORDER_STATUS);
         map.put(HycMappingType.ORDER_STATUS, Collections.unmodifiableMap(orderStatus));
 

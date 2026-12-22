@@ -6,9 +6,9 @@ import com.lans.scm.hycsync.entity.HycFieldMapping;
 import com.lans.scm.hycsync.entity.HycSyncLog;
 import com.lans.scm.hycsync.exception.HycAccessDeniedException;
 import com.lans.scm.hycsync.exception.HycBoundaryException;
-import com.lans.scm.hycsync.model.HycConnectionTestResult;
 import com.lans.scm.hycsync.model.HycSyncScope;
 import com.lans.scm.hycsync.service.HycConfigService;
+import com.lans.scm.hycsync.service.HycOutboundVerificationService;
 import com.lans.scm.hycsync.service.HycReconcileService;
 import com.lans.scm.hycsync.service.HycSyncAuditService;
 import com.lans.scm.hycsync.service.HycSyncOrchestrator;
@@ -27,17 +27,20 @@ public class HycSyncController {
     private final HycSyncOrchestrator orchestrator;
     private final HycSyncAuditService auditService;
     private final HycReconcileService reconcileService;
+    private final HycOutboundVerificationService verificationService;
 
     public HycSyncController(
             HycConfigService configService,
             HycSyncOrchestrator orchestrator,
             HycSyncAuditService auditService,
-            HycReconcileService reconcileService
+            HycReconcileService reconcileService,
+            HycOutboundVerificationService verificationService
     ) {
         this.configService = configService;
         this.orchestrator = orchestrator;
         this.auditService = auditService;
         this.reconcileService = reconcileService;
+        this.verificationService = verificationService;
     }
 
     @GetMapping("/config/get")
@@ -55,8 +58,21 @@ public class HycSyncController {
     @PostMapping("/config/test")
     public Result testConnection(@RequestBody(required = false) HycConfigTestRequest request) {
         int enterpriseId = requireAdminEnterpriseId();
-        HycConnectionTestResult result = configService.testConnection(enterpriseId, request);
-        return Result.success(result);
+        return Result.success(configService.testConnection(enterpriseId, request));
+    }
+
+    /** Authorization panel: ticket freshness, token validity, readiness and last sanitized error. */
+    @GetMapping("/auth/status")
+    public Result authStatus() {
+        int enterpriseId = requireAdminEnterpriseId();
+        return Result.success(configService.authStatus(enterpriseId));
+    }
+
+    /** Asks Chanjet to push a fresh appTicket to the configured message address right away. */
+    @PostMapping("/config/resend-ticket")
+    public Result resendTicket() {
+        int enterpriseId = requireAdminEnterpriseId();
+        return Result.success(configService.resendTicket(enterpriseId));
     }
 
     @GetMapping("/mapping/list")
@@ -104,6 +120,17 @@ public class HycSyncController {
                 enterpriseId, request.logId(), request.bizType(), request.externalKey()
         );
         return Result.success(result);
+    }
+
+    /**
+     * Compensation check for VERIFY_REQUIRED write-backs: queries Chanjet by voucher code and,
+     * with an explicit action, records the confirmed outcome. Never re-sends the bill.
+     */
+    @PostMapping("/outbound/verify")
+    public Result verifyOutbound(@RequestBody HycOutboundVerifyRequest request) {
+        int enterpriseId = requireAdminEnterpriseId();
+        String operator = LansTools.getUser() == null ? "system" : LansTools.getUser().getNickname();
+        return Result.success(verificationService.verify(enterpriseId, operator, request));
     }
 
     @GetMapping("/log/list")

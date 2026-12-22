@@ -48,14 +48,14 @@ class HycMappingApprovalTest {
         return mapper.writer(printer);
     }
 
-    private final HycPayloadParser parser = new HycPayloadParser(new ObjectMapper());
+    private final HycPayloadParser parser = new HycPayloadParser(new com.lans.scm.hycsync.boundary.ChanjetWireParser(new ObjectMapper()));
     private final HycMappingTable defaults = HycMappingTable.defaultsOnly();
 
     @Test
     void goodsMappingMatchesApprovedBaseline() throws IOException {
         List<HycGoodsRecord> all = new ArrayList<>();
-        all.addAll(parser.parseGoodsPage(loadCassette("goods-page1.json")).list());
-        all.addAll(parser.parseGoodsPage(loadCassette("goods-page2.json")).list());
+        all.addAll(parser.parseGoodsPage(loadCassette("goods-page1.json"), 1, 20).list());
+        all.addAll(parser.parseGoodsPage(loadCassette("goods-page2.json"), 2, 20).list());
 
         List<MappedGoods> mapped = all.stream()
                 .map(rec -> HycDomainMapper.mapGoods(rec, defaults))
@@ -70,8 +70,7 @@ class HycMappingApprovalTest {
         ));
         HycGoodsRecord attachOnly = new HycGoodsRecord(
                 "HYC-G099", "一次性餐具", "套", null, "大箱", "耗材",
-                List.of("耗用"), "13", HycRecordStatus.ENABLED, "2026-12-18 10:00:00"
-        );
+                List.of("耗用"), "13", HycRecordStatus.ENABLED, "2026-12-18 10:00:00", false);
         MappedGoods mapped = HycDomainMapper.mapGoods(attachOnly, custom);
         assertEquals("5", mapped.materialTypes());
         assertEquals(SaleTypes.ATTACH, mapped.saleType());
@@ -79,14 +78,13 @@ class HycMappingApprovalTest {
 
         HycGoodsRecord kgAlias = new HycGoodsRecord(
                 "HYC-G100", "大米", "50kg", null, "千克", "粮油",
-                List.of("采购"), "9", HycRecordStatus.ENABLED, "2026-12-18 10:00:00"
-        );
+                List.of("采购"), "9", HycRecordStatus.ENABLED, "2026-12-18 10:00:00", false);
         assertEquals("kg", HycDomainMapper.mapGoods(kgAlias, custom).unitName());
     }
 
     @Test
     void suppliersMappingMatchesApprovedBaseline() throws IOException {
-        List<HycSupplierRecord> records = parser.parseSuppliersPage(loadCassette("suppliers-page1.json")).list();
+        List<HycSupplierRecord> records = parser.parseSuppliersPage(loadCassette("suppliers-page1.json"), 1, 20).list();
         List<MappedSupplier> mapped = records.stream()
                 .map(rec -> HycDomainMapper.mapSupplier(rec, defaults))
                 .toList();
@@ -95,7 +93,7 @@ class HycMappingApprovalTest {
 
     @Test
     void warehousesMappingMatchesApprovedBaseline() throws IOException {
-        List<HycWarehouseRecord> records = parser.parseWarehousesPage(loadCassette("warehouses-page1.json")).list();
+        List<HycWarehouseRecord> records = parser.parseWarehousesPage(loadCassette("warehouses-page1.json"), 1, 20).list();
         List<MappedWarehouse> mapped = records.stream()
                 .map(rec -> HycDomainMapper.mapWarehouse(rec, defaults))
                 .toList();
@@ -104,7 +102,7 @@ class HycMappingApprovalTest {
 
     @Test
     void customersMappingMatchesApprovedBaseline() throws IOException {
-        List<HycCustomerRecord> records = parser.parseCustomersPage(loadCassette("customers-page1.json")).list();
+        List<HycCustomerRecord> records = parser.parseCustomersPage(loadCassette("customers-page1.json"), 1, 20).list();
         List<MappedCustomer> mapped = records.stream()
                 .map(rec -> HycDomainMapper.mapCustomer(rec, defaults))
                 .toList();
@@ -113,7 +111,7 @@ class HycMappingApprovalTest {
 
     @Test
     void saleOrderMappingMatchesApprovedBaselineAndSkipsDraft() throws IOException {
-        List<HycSaleOrderRecord> orders = parser.parseSaleOrdersPage(loadCassette("sale-orders-page1.json")).list();
+        List<HycSaleOrderRecord> orders = parser.parseSaleOrdersPage(loadCassette("sale-orders-page1.json"), 1, 20).list();
         assertEquals(2, orders.size());
         assertTrue(HycDomainMapper.isSaleOrderEligible(orders.get(0), defaults));
         assertFalse(HycDomainMapper.isSaleOrderEligible(orders.get(1), defaults));
@@ -138,16 +136,16 @@ class HycMappingApprovalTest {
                 "HYC-SO-20261218-001",
                 "HYC-ORD-1001",
                 "HYC-SO-20261218-001",
-                "HYC-C001",
-                LocalDate.of(2026, 12, 18)
+                "HYC-C001", "HYC-C001", "HYC-WH02", null,
+                LocalDate.of(2026, 12, 18), null
         );
         List<OutboundLineRef> lines = List.of(
-                new OutboundLineRef("HYC-G001", "HYC-WH02", "盒", new BigDecimal("10"), new BigDecimal("68.00"), new BigDecimal("680.00")),
-                new OutboundLineRef("HYC-G005", "HYC-WH02", "桶", new BigDecimal("5"), new BigDecimal("120.00"), new BigDecimal("600.00"))
+                new OutboundLineRef("HYC-G001", "HYC-WH02", "盒", new BigDecimal("10"), new BigDecimal("68.00"), new BigDecimal("680.00"), BigDecimal.ZERO, null, List.of(), "123", false),
+                new OutboundLineRef("HYC-G005", "HYC-WH02", "桶", new BigDecimal("5"), new BigDecimal("120.00"), new BigDecimal("600.00"), BigDecimal.ZERO, null, List.of(), "123", false)
         );
 
         HycSaleOutboundPushRequest request = HycDomainMapper.buildOutboundPushRequest("BOOK-9001", header, lines, defaults);
-        assertMatchesApproval("sale-outbound-push", request);
+        assertMatchesApproval("sale-outbound-push", com.lans.scm.hycsync.adapter.ChanjetSalesStockoutBuilder.toWireMap(request));
     }
 
     @Test

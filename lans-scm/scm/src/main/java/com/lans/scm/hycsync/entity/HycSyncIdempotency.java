@@ -28,12 +28,15 @@ public class HycSyncIdempotency {
     @TableField("lansId")
     private Long lansId;
 
+    /** Confirmed HYC voucher number only; never the LANS outbound code. */
     @TableField("hycBillNo")
     private String hycBillNo;
 
+    /** SHA-256 of the effective payload. Claim ownership lives in {@link #claimToken}, not here. */
     @TableField("payloadHash")
     private String payloadHash;
 
+    /** PROCESSING / SENDING / SUCCESS / FAILED / VERIFY_REQUIRED / SKIPPED */
     @TableField("status")
     private String status;
 
@@ -42,6 +45,36 @@ public class HycSyncIdempotency {
 
     @TableField("lastError")
     private String lastError;
+
+    /** Opaque claim token of the worker that owns a PROCESSING/SENDING row. */
+    @TableField("claimToken")
+    private String claimToken;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @TableField("claimUntil")
+    private Date claimUntil;
+
+    /** Frozen official request JSON (first send only, never rewritten). Business-sensitive. */
+    @TableField("requestPayload")
+    private String requestPayload;
+
+    /** Official {@code data.id} returned by the add (or by the compensation query). */
+    @TableField("hycBillId")
+    private String hycBillId;
+
+    @TableField("targetBookId")
+    private String targetBookId;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @TableField("sentAt")
+    private Date sentAt;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @TableField("verifiedAt")
+    private Date verifiedAt;
+
+    @TableField("verifiedBy")
+    private String verifiedBy;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
     @TableField(value = "createTime", fill = FieldFill.INSERT)

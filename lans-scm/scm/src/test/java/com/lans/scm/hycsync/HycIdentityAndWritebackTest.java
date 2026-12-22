@@ -119,8 +119,7 @@ class HycIdentityAndWritebackTest {
     private static final int ENT = 1;
     private static final String TS = "2026-01-01 00:00:00";
     private static final HycMappingTable TABLE = HycMappingTable.defaultsOnly();
-    private static final HycConnectionSpec SPEC = new HycConnectionSpec(
-            "https://hyc.example.com", "book-1", "app-key", "app-secret", HycAdapterMode.REAL, 10000, 3);
+    private static final HycConnectionSpec SPEC = new HycConnectionSpec(7, "https://hyc.example.com", "book-1", "app-key", "app-secret", HycAdapterMode.REAL, 10000, 3, null, null, null, "demo", 0L, false);
 
     @BeforeAll
     static void initTableInfo() {
@@ -247,7 +246,7 @@ class HycIdentityAndWritebackTest {
         when(goodsUnitService.getOne(any(), eq(false))).thenReturn(goodsUnit);
 
         HycGoodsRecord record = new HycGoodsRecord("HYC-G1", "同名货品", "500g", "6901", "盒", "糕点",
-                List.of("销售"), null, HycRecordStatus.ENABLED, TS);
+                List.of("销售"), null, HycRecordStatus.ENABLED, TS, false);
 
         assertTrue(service.syncSingleGoods(ENT, record, TABLE));
 
@@ -407,16 +406,16 @@ class HycIdentityAndWritebackTest {
         when(router.route(any())).thenReturn(client);
 
         HycGoodsRecord unmapped = new HycGoodsRecord("HYC-G1", "货品A", null, null, "盒", "糕点",
-                List.of("未知用途"), null, HycRecordStatus.ENABLED, TS);
+                List.of("未知用途"), null, HycRecordStatus.ENABLED, TS, false);
         HycGoodsRecord mapped = new HycGoodsRecord("HYC-G2", "货品B旧名", null, null, "盒", "糕点",
-                List.of("销售"), null, HycRecordStatus.ENABLED, TS);
+                List.of("销售"), null, HycRecordStatus.ENABLED, TS, false);
         when(client.fetchGoods(eq(SPEC), any())).thenReturn(page(List.of(unmapped, mapped)));
         when(client.fetchSuppliers(eq(SPEC), any())).thenReturn(page(List.of()));
         when(client.fetchWarehouses(eq(SPEC), any())).thenReturn(page(List.of()));
         when(client.fetchCustomers(eq(SPEC), any())).thenReturn(page(List.of()));
         when(client.fetchSaleOrders(eq(SPEC), any())).thenReturn(page(List.of()));
-        when(masterDataSyncService.fetchAllPages(eq(SPEC), isNull(), any())).thenAnswer(inv -> {
-            BiFunction<HycConnectionSpec, HycPageRequest, HycPage<Object>> fetcher = inv.getArgument(2);
+        when(masterDataSyncService.fetchAllPages(eq(SPEC), isNull(), anyInt(), any())).thenAnswer(inv -> {
+            BiFunction<HycConnectionSpec, HycPageRequest, HycPage<Object>> fetcher = inv.getArgument(3);
             return fetcher.apply(SPEC, HycPageRequest.of(1, 50, null)).list();
         });
 
@@ -467,6 +466,8 @@ class HycIdentityAndWritebackTest {
         order.setCustomerId(5);
         order.setCode("SO-100");
         order.setOrderSource("CHANJET_SYNC");
+        order.setExecuteState(2);
+        order.setAllToChuku(true);
         order.setHycOrderId("HYC-O1");
         order.setHycOrderCode("HC-001");
 
@@ -482,6 +483,7 @@ class HycIdentityAndWritebackTest {
     private OrderItemSaleOut outboundLineFixture() {
         OrderItemSaleOut item = new OrderItemSaleOut();
         item.setOrderId(11L);
+        item.setSaleItemId(71L);
         item.setGoodsId(7);
         item.setInventoryId(3);
         item.setGoodsUnit("盒");
@@ -498,6 +500,8 @@ class HycIdentityAndWritebackTest {
         order.setCustomerId(5);
         order.setCode("SO-100");
         order.setOrderSource("CHANJET_SYNC");
+        order.setExecuteState(2);
+        order.setAllToChuku(true);
         order.setHycOrderId("HYC-O1");
         order.setHycOrderCode("HC-001");
         return order;
@@ -526,6 +530,9 @@ class HycIdentityAndWritebackTest {
         when(ordersSaleOutinvService.getOne(any(), eq(false))).thenReturn(outinv);
         when(ordersSaleService.getById(100L)).thenReturn(parentOrderFixture());
         when(auditService.payloadHash(any())).thenReturn("hash");
+        when(auditService.lastRequestPayload(ENT, HycBizType.SALE_ORDER, "HC-001")).thenReturn("REAL:book-1");
+        when(auditService.lastRequestPayload(ENT, HycBizType.GOODS, "HYC-G1")).thenReturn("{\"lotCtrlEnabled\":false}");
+        when(auditService.markSending(anyInt(), any(), any(), any(), any(), any())).thenReturn(true);
         when(router.route(any())).thenReturn(client);
 
         Customer customer = new Customer();
@@ -543,6 +550,7 @@ class HycIdentityAndWritebackTest {
         goods.setEnterpriseId(ENT);
         goods.setCode("G-RENAMED");
         goods.setHycCode("HYC-G1");
+        goods.setTaxrate("13");
         if (goodsMutator != null) {
             goodsMutator.accept(goods);
         }
@@ -585,9 +593,16 @@ class HycIdentityAndWritebackTest {
             GoodsService goodsService,
             InventoryService inventoryService
     ) {
+        OrderItemSaleService source = mock(OrderItemSaleService.class);
+        OrderItemSale line = new OrderItemSale();
+        line.setOrderId(100L);
+        line.setEnterpriseId(ENT);
+        line.setGoodsId(7);
+        line.setHycOrderDetailId("7701");
+        when(source.getById(71L)).thenReturn(line);
         return new HycOutboundWritebackService(
                 router, auditService, ordersSaleService, ordersSaleOutinvService, orderItemSaleinvoutService,
-                customerService, goodsService, inventoryService);
+                source, customerService, goodsService, inventoryService, new ObjectMapper());
     }
 
     @Test
@@ -613,10 +628,10 @@ class HycIdentityAndWritebackTest {
             pushed.set(inv.getArgument(1, HycSaleOutboundPushRequest.class));
             return new HycSaleOutboundAck("bill-1", "HB-001", false);
         });
-        when(auditService.completeOutboundClaim(eq(ENT), eq("OUT-001"), eq("claim-1"), eq(11L), eq("HB-001"), any()))
+        when(auditService.completeOutboundClaim(eq(ENT), eq("OUT-001"), eq("claim-1"), eq(11L), any(), eq("HB-001"), any()))
                 .thenReturn(true);
 
-        HycSyncStatus status = service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001");
+        HycSyncStatus status = service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001", new Date(0));
 
         assertEquals(HycSyncStatus.SUCCESS, status);
         HycSaleOutboundPushRequest request = pushed.get();
@@ -647,7 +662,7 @@ class HycIdentityAndWritebackTest {
         stubOwnedClaim(auditService);
 
         // buildPushRequest failures are converted into a FAILED claim by pushSingleOutbound
-        assertEquals(HycSyncStatus.FAILED, service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001"));
+        assertEquals(HycSyncStatus.FAILED, service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001", new Date(0)));
         ArgumentCaptor<String> error = ArgumentCaptor.forClass(String.class);
         verify(auditService).recordLog(eq(ENT), eq(HycBizType.SALE_OUTBOUND), eq(HycSyncDirection.LANS_TO_HYC),
                 eq("OUT-001"), eq(HycSyncStatus.FAILED), anyInt(), any(), any(), error.capture(), anyLong());
@@ -672,7 +687,7 @@ class HycIdentityAndWritebackTest {
                 customer -> customer.setEnterpriseId(2), null, null);
         stubOwnedClaim(auditService);
 
-        assertEquals(HycSyncStatus.FAILED, service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001"));
+        assertEquals(HycSyncStatus.FAILED, service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001", new Date(0)));
         ArgumentCaptor<String> error = ArgumentCaptor.forClass(String.class);
         verify(auditService).recordLog(eq(ENT), eq(HycBizType.SALE_OUTBOUND), eq(HycSyncDirection.LANS_TO_HYC),
                 eq("OUT-001"), eq(HycSyncStatus.FAILED), anyInt(), any(), any(), error.capture(), anyLong());
@@ -697,7 +712,7 @@ class HycIdentityAndWritebackTest {
                 null, null, warehouse -> warehouse.setEnterpriseId(2));
         stubOwnedClaim(auditService);
 
-        assertEquals(HycSyncStatus.FAILED, service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001"));
+        assertEquals(HycSyncStatus.FAILED, service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001", new Date(0)));
         ArgumentCaptor<String> error = ArgumentCaptor.forClass(String.class);
         verify(auditService).recordLog(eq(ENT), eq(HycBizType.SALE_OUTBOUND), eq(HycSyncDirection.LANS_TO_HYC),
                 eq("OUT-001"), eq(HycSyncStatus.FAILED), anyInt(), any(), any(), error.capture(), anyLong());
@@ -722,7 +737,7 @@ class HycIdentityAndWritebackTest {
                 null, goods -> goods.setHycCode("  "), null);
         stubOwnedClaim(auditService);
 
-        assertEquals(HycSyncStatus.FAILED, service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001"));
+        assertEquals(HycSyncStatus.FAILED, service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001", new Date(0)));
         ArgumentCaptor<String> error = ArgumentCaptor.forClass(String.class);
         verify(auditService).recordLog(eq(ENT), eq(HycBizType.SALE_OUTBOUND), eq(HycSyncDirection.LANS_TO_HYC),
                 eq("OUT-001"), eq(HycSyncStatus.FAILED), anyInt(), any(), any(), error.capture(), anyLong());
@@ -753,10 +768,10 @@ class HycIdentityAndWritebackTest {
         when(ordersSaleOutinvService.getOne(any(), eq(false))).thenReturn(outboundFixture());
         when(auditService.tryClaimOutbound(ENT, "OUT-001", 11L)).thenReturn(Optional.of("claim-1"));
         when(client.pushSaleOutbound(eq(SPEC), any())).thenReturn(new HycSaleOutboundAck("bill-1", "HB-001", false));
-        when(auditService.completeOutboundClaim(eq(ENT), eq("OUT-001"), eq("claim-1"), eq(11L), eq("HB-001"), any()))
+        when(auditService.completeOutboundClaim(eq(ENT), eq("OUT-001"), eq("claim-1"), eq(11L), any(), eq("HB-001"), any()))
                 .thenReturn(false);
 
-        HycSyncStatus status = service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001");
+        HycSyncStatus status = service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001", new Date(0));
 
         assertEquals(HycSyncStatus.SKIPPED, status);
         verify(auditService, never()).recordLog(anyInt(), any(), any(), any(), eq(HycSyncStatus.SUCCESS),
@@ -768,8 +783,7 @@ class HycIdentityAndWritebackTest {
     //    real adapter.
     // ------------------------------------------------------------------
 
-    private static final HycConnectionSpec FAKE_SPEC = new HycConnectionSpec(
-            "https://hyc.example.com", "book-1", "app-key", "app-secret", HycAdapterMode.FAKE, 10000, 3);
+    private static final HycConnectionSpec FAKE_SPEC = new HycConnectionSpec(7, "https://hyc.example.com", "book-1", "app-key", "app-secret", HycAdapterMode.FAKE, 10000, 3, null, null, null, "demo", 0L, false);
 
     @Test
     void fakeWritebackClaimsAndCompletesUnderItsOwnNamespace() {
@@ -789,14 +803,14 @@ class HycIdentityAndWritebackTest {
                 orderItemSaleinvoutService, customerService, goodsService, inventoryService, null, null, null);
         when(client.pushSaleOutbound(eq(FAKE_SPEC), any())).thenReturn(new HycSaleOutboundAck("bill-1", "HB-001", false));
         when(auditService.tryClaimOutbound(ENT, "FAKE:OUT-001", 11L)).thenReturn(Optional.of("claim-fake"));
-        when(auditService.completeOutboundClaim(eq(ENT), eq("FAKE:OUT-001"), eq("claim-fake"), eq(11L), any(), any()))
+        when(auditService.completeOutboundClaim(eq(ENT), eq("FAKE:OUT-001"), eq("claim-fake"), eq(11L), any(), any(), any()))
                 .thenReturn(true);
 
-        assertEquals(HycSyncStatus.SUCCESS, service.retrySingleOutbound(ENT, FAKE_SPEC, TABLE, "OUT-001"));
+        assertEquals(HycSyncStatus.SUCCESS, service.retrySingleOutbound(ENT, FAKE_SPEC, TABLE, "OUT-001", new Date(0)));
 
         // The real adapter's key is never touched by a FAKE run.
         verify(auditService, never()).tryClaimOutbound(ENT, "OUT-001", 11L);
-        verify(auditService, never()).completeOutboundClaim(eq(ENT), eq("OUT-001"), any(), any(), any(), any());
+        verify(auditService, never()).completeOutboundClaim(eq(ENT), eq("OUT-001"), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -844,7 +858,7 @@ class HycIdentityAndWritebackTest {
         when(auditService.failOutboundClaim(eq(ENT), eq("OUT-001"), eq("claim-stale"), eq(11L), any(), any()))
                 .thenReturn(new FailClaimOutcome(false, 3));
 
-        assertEquals(HycSyncStatus.SKIPPED, service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001"));
+        assertEquals(HycSyncStatus.SKIPPED, service.retrySingleOutbound(ENT, SPEC, TABLE, "OUT-001", new Date(0)));
         verify(auditService, never()).recordLog(anyInt(), any(), any(), any(), eq(HycSyncStatus.FAILED),
                 anyInt(), any(), any(), any(), anyLong());
     }
@@ -886,7 +900,7 @@ class HycIdentityAndWritebackTest {
         when(goodsUnitService.getOne(any(), eq(false))).thenReturn(baseGoodsUnit());
 
         HycGoodsRecord record = new HycGoodsRecord("HYC-G1", "货品A", null, null, "盒", "糕点",
-                List.of("销售"), null, HycRecordStatus.ENABLED, TS);
+                List.of("销售"), null, HycRecordStatus.ENABLED, TS, false);
 
         assertTrue(service.syncSingleGoods(ENT, record, TABLE));
 
@@ -972,7 +986,7 @@ class HycIdentityAndWritebackTest {
         });
 
         HycGoodsRecord record = new HycGoodsRecord("HYC-G1", "货品A", null, null, "盒", "糕点",
-                List.of("销售"), null, HycRecordStatus.ENABLED, TS);
+                List.of("销售"), null, HycRecordStatus.ENABLED, TS, false);
 
         assertTrue(service.syncSingleGoods(ENT, record, TABLE));
 
@@ -1147,14 +1161,14 @@ class HycIdentityAndWritebackTest {
         when(client.fetchSuppliers(eq(SPEC), any())).thenReturn(page(List.of()));
         when(client.fetchWarehouses(eq(SPEC), any())).thenReturn(page(List.of()));
         when(client.fetchCustomers(eq(SPEC), any())).thenReturn(page(List.of()));
-        when(masterDataSyncService.fetchAllPages(eq(SPEC), isNull(), any())).thenAnswer(inv -> {
-            BiFunction<HycConnectionSpec, HycPageRequest, HycPage<Object>> fetcher = inv.getArgument(2);
+        when(masterDataSyncService.fetchAllPages(eq(SPEC), isNull(), anyInt(), any())).thenAnswer(inv -> {
+            BiFunction<HycConnectionSpec, HycPageRequest, HycPage<Object>> fetcher = inv.getArgument(3);
             return fetcher.apply(SPEC, HycPageRequest.of(1, 50, null)).list();
         });
         HycSaleOrderRecord order = new HycSaleOrderRecord("HYC-ORD-1", "HYC-SO-1", "AUDITED", "HYC-C1", "HYC-W1",
                 LocalDate.of(2026, 12, 18), LocalDate.of(2026, 12, 19), null, TS,
                 List.of(new HycSaleOrderDetailRecord(1, "HYC-G001", "盒", new BigDecimal("10"),
-                        new BigDecimal("68.00"), new BigDecimal("680.00"))));
+                        new BigDecimal("68.00"), new BigDecimal("680.00"), null, null, null, false)));
         when(client.fetchSaleOrders(eq(SPEC), any())).thenReturn(page(List.of(order)));
         OrdersSale lans = new OrdersSale();
         lans.setId(100L);
@@ -1189,6 +1203,7 @@ class HycIdentityAndWritebackTest {
         // The identity is still returned to clients.
         Goods goods = new Goods();
         goods.setHycCode("HYC-G1");
+        goods.setTaxrate("13");
         assertTrue(mapper.writeValueAsString(goods).contains("\"hycCode\":\"HYC-G1\""));
     }
 }
