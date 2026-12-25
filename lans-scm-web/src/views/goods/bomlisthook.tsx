@@ -3,11 +3,35 @@ import type { AdaptiveConfig, PaginationProps } from "@pureadmin/table";
 import { getPageList, http_get_array } from "@/api/system";
 import { addDialog } from "@/components/ReDialog";
 import BomReplaceDialog from "./bomreplacedialog.vue";
-
+import { useUserStoreHook } from "@/store/modules/user";
+import { EnterpriseType, getBomItemType } from "@/utils/Common";
 export function useHooks() {
   const formRef = ref();
   const loading = ref(true);
   const list_left_data = ref([]);
+
+  const enterpriseType = useUserStoreHook().enterpriseType;
+
+  //属性选择弹窗状态---单选
+  const attrDialog = reactive<{ visible: boolean; goodsName: string; type: any }>({
+    visible: false,
+    goodsName: "",
+    type: null
+  });
+  let attrRow: any = null;
+  const openAttrDialog = (row: any) => {
+    attrRow = row;
+    attrDialog.goodsName = row.goods?.name ?? "";
+    attrDialog.type = row.type ?? null;
+    attrDialog.visible = true;
+  };
+  const confirmAttr = () => {
+    if (attrRow) {
+      attrRow.type = attrDialog.type;
+    }
+    attrDialog.visible = false;
+  };
+
   const columns: TableColumnList = [
     // {
     //   label: "物料编码",
@@ -128,17 +152,45 @@ export function useHooks() {
       width: 90
     },
     {
-      label: "数量",
+      label: "净料量",
       prop: "count",
-      minWidth: 90,
-      cellRenderer: ({ row }) => (
-        <el-input type="number" min={1} step={2} max={100} v-model={row.count} placeholder="请输入数量" size="small" />
-      )
+      width: 90,
+      cellRenderer: ({ row }) => <el-input type="number" min={1} step={2} max={100} v-model={row.count} size="small" />
     },
     {
       label: "替换物",
       width: 90,
+      hide: enterpriseType == EnterpriseType.CANYIN, //餐厅就隐藏
       formatter: row => (row.list_replaces?.length > 0 ? row.list_replaces.length : "")
+    },
+    {
+      label: "属性",
+      width: 90,
+      hide: enterpriseType == EnterpriseType.ZHIZAO, //制造业隐藏
+      cellRenderer: ({ row }) => (
+        <div
+          style={{
+            cursor: "pointer",
+            minHeight: "24px",
+            lineHeight: "22px",
+            border: "1px solid var(--el-border-color)",
+            borderRadius: "4px",
+            fontSize: "12px",
+            padding: "0 4px"
+          }}
+          onClick={() => openAttrDialog(row)}>
+          {row.type ? getBomItemType(row.type) : ""}
+        </div>
+      )
+    },
+    {
+      label: "净料率(%)",
+      width: 90,
+      hide: enterpriseType == EnterpriseType.ZHIZAO, //制造业隐藏
+
+      cellRenderer: ({ row }) => (
+        <el-input type="number" min={1} step={1} max={100} v-model={row.netRate} size="small" />
+      )
     },
     {
       label: "操作",
@@ -268,8 +320,12 @@ export function useHooks() {
     resetForm,
     onSizeChange,
     onCurrentChange,
+    enterpriseType,
     onSearch,
     openReplaceDialog,
+    attrDialog,
+    openAttrDialog,
+    confirmAttr,
     columns_right,
     list_left_data,
     columns,

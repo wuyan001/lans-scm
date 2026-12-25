@@ -8,6 +8,7 @@ import { getLogin, refreshTokenApi } from "@/api/user";
 import type { UserResult, RefreshTokenResult } from "@/api/user";
 import { useMultiTagsStoreHook } from "@/store/modules/multiTags";
 import { type DataInfo, setToken, removeToken, userKey } from "@/utils/auth";
+import { EnterpriseType } from "@/utils/Common";
 
 export const useUserStore = defineStore({
   id: "pure-user",
@@ -21,6 +22,8 @@ export const useUserStore = defineStore({
     // 0:账号密码  2:手机,验证码
     currentPage: 0,
     enterpriseId: storageLocal().getItem<DataInfo<number>>(userKey)?.enterpriseId ?? 0,
+    // 所属行业 1餐饮业 2制造业
+    enterpriseType: storageLocal().getItem<DataInfo<number>>(userKey)?.enterpriseType ?? EnterpriseType.CANYIN,
     // 登录页的免登录存储几天，默认7天
     loginDay: 7,
     uid: storageLocal().getItem<DataInfo<number>>(userKey)?.uid ?? 0,
@@ -39,6 +42,10 @@ export const useUserStore = defineStore({
     /** 存储角色 */
     SET_ROLES(roles: Array<string>) {
       this.roles = roles;
+    },
+    /** 存储所属行业 */
+    SET_ENTERPRISETYPE(value: number) {
+      this.enterpriseType = value;
     },
     /** 存储登录页面显示哪个组件 */
     SET_CURRENTPAGE(value: number) {
@@ -73,6 +80,7 @@ export const useUserStore = defineStore({
     logOut() {
       this.username = "";
       this.roles = [];
+      this.enterpriseType = EnterpriseType.CANYIN;
       removeToken();
       useMultiTagsStoreHook().handleTags("equal", [...routerArrays]);
       resetRouter();

@@ -1,6 +1,7 @@
 import Cookies from "js-cookie";
 import { storageLocal } from "@pureadmin/utils";
 import { useUserStoreHook } from "@/store/modules/user";
+import { EnterpriseType } from "@/utils/Common";
 
 export interface DataInfo<T> {
   /** token */
@@ -15,6 +16,8 @@ export interface DataInfo<T> {
   roles?: Array<string>;
   /**企业id*/
   enterpriseId?: number;
+  /**所属行业 1餐饮业 2制造业*/
+  enterpriseType?: number;
   /**用户id*/
   uid?: number;
   mdId?: number;
@@ -47,7 +50,7 @@ export function getToken(): DataInfo<number> {
  */
 export function setToken(data: DataInfo<number>) {
   let expires = 0;
-  const { accessToken, refreshToken, enterpriseId, uid, mdId, deptId, deptName, mdName } = data;
+  const { accessToken, refreshToken, enterpriseId, enterpriseType, uid, mdId, deptId, deptName, mdName } = data;
   const { isRemembered, loginDay } = useUserStoreHook();
   // expires = new Date(data.expires).getTime(); // 如果后端直接设置时间戳，将此处代码改为expires = data.expires，然后把上面的DataInfo<Date>改成DataInfo<number>即可
   expires = data.expires; // 如果后端直接设置时间戳，将此处代码改为expires = data.expires，然后把上面的DataInfo<Date>改成DataInfo<number>即可
@@ -71,14 +74,19 @@ export function setToken(data: DataInfo<number>) {
   );
 
   function setUserKey(username: string, roles: Array<string>) {
+    // 刷新token时返回数据不含enterpriseType，回退到本地已存的值
+    const et =
+      enterpriseType ?? storageLocal().getItem<DataInfo<number>>(userKey)?.enterpriseType ?? EnterpriseType.CANYIN;
     useUserStoreHook().SET_USERNAME(username);
     useUserStoreHook().SET_USERID(uid);
     useUserStoreHook().SET_ROLES(roles);
+    useUserStoreHook().SET_ENTERPRISETYPE(et);
     storageLocal().setItem(userKey, {
       refreshToken,
       expires,
       username,
       enterpriseId,
+      enterpriseType: et,
       uid,
       mdId,
       deptId,

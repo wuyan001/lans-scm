@@ -1,6 +1,7 @@
 package com.lans.scm.bean;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.lans.scm.common.EnterpriseType;
 
 import java.io.Serializable;
 import java.util.Date;
@@ -76,6 +77,12 @@ public class Enterprise implements Serializable {
 
     @TableField(value = "deptId")
     private int deptId;
+
+    /**
+     * 所属行业 1餐饮业 2制造业
+     */
+    @TableField(value = "enterpriseType")
+    private Integer enterpriseType = EnterpriseType.CANYIN;
 
     /**
      * 

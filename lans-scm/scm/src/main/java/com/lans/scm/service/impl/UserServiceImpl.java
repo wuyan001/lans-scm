@@ -36,6 +36,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     PermissionService permissionService;
     @Autowired
     UserRoleService userRoleService;
+    @Autowired
+    EnterpriseService enterpriseService;
 
 
     /**
@@ -62,6 +64,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         }
         //获取user角色
         List<Role> list_roles = roleService.getRolesByUserId(user.getId());
+        //回填所属企业类型（所属行业）
+        Enterprise enterprise = enterpriseService.getById(user.getEnterpriseId());
+        if (enterprise != null) {
+            user.setEnterpriseType(enterprise.getEnterpriseType());
+        }
         List<String> list_roles_s = list_roles.stream().map(Role::getTag).toList();
         user.setRoles(list_roles);
         //获取用户权限

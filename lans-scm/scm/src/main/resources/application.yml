@@ -3,10 +3,10 @@ server:
   tomcat:
     max-http-form-post-size: 50MB
   #添加这个后，在浏览器地址上可通过www或者ip访问
-  ssl:
-    key-store-type: pkcs12
-    key-store: classpath:lansdata.online.pfx
-    key-store-password: l6al08nb0m4v8ci
+#  ssl:
+#    key-store-type: pkcs12
+#    key-store: classpath:lansdata.online.pfx
+#    key-store-password: l6al08nb0m4v8ci
 spring:
   #    user:
   #      name: admin

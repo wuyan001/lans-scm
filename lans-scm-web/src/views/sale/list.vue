@@ -200,29 +200,6 @@ const openReturnList = async row => {
   list_return_orders.value = list;
   dialog_return_visible.value = true;
 };
-//导出明细选择弹窗
-const dialog_export_visible = ref(false);
-const ref_detail_table = ref();
-const list_detail = ref<any[]>([]);
-const list_detail_select = ref<any[]>([]);
-const handleDetailSelectionChange = val => {
-  list_detail_select.value = val;
-};
-//弹窗打开后默认全选
-const onExportDialogOpened = () => {
-  ref_detail_table.value?.toggleAllSelection();
-};
-const onSureExportDialog = () => {
-  if (list_detail_select.value.length == 0) {
-    return message("请至少选择一条明细", { type: "warning" });
-  }
-  //按查询结果的原顺序导出
-  const select_set = new Set(list_detail_select.value);
-  const list_export = list_detail.value.filter(item => select_set.has(item));
-  dialog_export_visible.value = false;
-  exportFiles(list_export);
-};
-
 const exportOrders = async () => {
   if (list_select.value.length == 0) {
     return message("请选择一条数据", { type: "warning" });
@@ -230,14 +207,12 @@ const exportOrders = async () => {
   loading.value = true;
   let list_select_order_ids = list_select.value.map(item => item.id).join(",");
   try {
-    //依据此ids进行查询
+    //依据此ids进行查询---接口仅返回产成品明细
     const { data } = await http_get_array("/sale/getByIds", { orderIds: list_select_order_ids });
     if (!data || data.length == 0) {
       return message("未查询到可导出的明细", { type: "warning" });
     }
-    list_detail.value = data;
-    list_detail_select.value = [];
-    dialog_export_visible.value = true;
+    exportFiles(data);
   } finally {
     loading.value = false;
   }
@@ -462,38 +437,6 @@ const deleteOrder = row => {
       <template #footer>
         <div class="flex justify-center mt-2">
           <el-button @click="dialog_return_visible = false">关闭</el-button>
-        </div>
-      </template>
-    </el-dialog>
-
-    <!-- 导出明细选择弹窗 -->
-    <el-dialog
-      v-model="dialog_export_visible"
-      title="销售明细导出"
-      width="900"
-      :draggable="true"
-      style="padding: 20px"
-      @opened="onExportDialogOpened">
-      <div class="mb-2 text-[13px] text-[var(--el-text-color-secondary)]">
-        共 {{ list_detail.length }} 条明细，已选择 {{ list_detail_select.length }} 条
-      </div>
-      <el-table
-        ref="ref_detail_table"
-        :data="list_detail"
-        border
-        size="small"
-        max-height="420"
-        row-key="id"
-        @selection-change="handleDetailSelectionChange">
-        <el-table-column type="selection" width="50" align="center" />
-        <el-table-column type="index" label="序号" width="70" align="center" />
-        <el-table-column property="goodsName" label="名称" min-width="240" show-overflow-tooltip />
-        <el-table-column property="orderCount" label="数量" width="140" align="center" />
-      </el-table>
-      <template #footer>
-        <div class="flex justify-center mt-2">
-          <el-button @click="dialog_export_visible = false">取消</el-button>
-          <el-button type="primary" @click="onSureExportDialog"> 导出 </el-button>
         </div>
       </template>
     </el-dialog>

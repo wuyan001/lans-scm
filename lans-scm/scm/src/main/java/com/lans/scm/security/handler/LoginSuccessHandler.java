@@ -55,6 +55,7 @@ public class LoginSuccessHandler implements AuthenticationSuccessHandler {
             Map<String, Object> data = new HashMap<>();
             data.put("username", user.getNickname());
             data.put("enterpriseId", user.getEnterpriseId());
+            data.put("enterpriseType", user.getEnterpriseType());
             data.put("roles", user.getRoles().stream().map(Role::getTag).collect(Collectors.toList()));
             data.put("accessToken", token);
             data.put("uid", user.getId());

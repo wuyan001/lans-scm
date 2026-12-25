@@ -92,6 +92,68 @@ export const SupplierType = {
   TEMP: 99
 };
 
+/** 企业所属行业，与后端 com.lans.scm.common.EnterpriseType 保持一致 */
+export const EnterpriseType = {
+  CANYIN: 1, //餐饮业
+  ZHIZAO: 2 //制造业
+};
+export const list_enterprise_types = [
+  {
+    label: "餐饮业",
+    value: EnterpriseType.CANYIN
+  },
+  {
+    label: "制造业",
+    value: EnterpriseType.ZHIZAO
+  }
+];
+export const getEnterpriseType = (type: number) => {
+  if (type == EnterpriseType.CANYIN) {
+    return "餐饮业";
+  } else if (type == EnterpriseType.ZHIZAO) {
+    return "制造业";
+  }
+  return "-";
+};
+
+/** BOM项属性(餐饮)，与后端 com.lans.scm.common.BomItemType 保持一致 */
+export const BomItemType = {
+  MAIN: 1, //主料
+  SUB: 2, //辅料
+  SEASONING: 3, //调料
+  OIL: 4 //油气
+};
+export const list_bom_item_types = [
+  {
+    label: "主料",
+    value: BomItemType.MAIN
+  },
+  {
+    label: "辅料",
+    value: BomItemType.SUB
+  },
+  {
+    label: "调料",
+    value: BomItemType.SEASONING
+  },
+  {
+    label: "油气",
+    value: BomItemType.OIL
+  }
+];
+export const getBomItemType = (type: number) => {
+  if (type == BomItemType.MAIN) {
+    return "主料";
+  } else if (type == BomItemType.SUB) {
+    return "辅料";
+  } else if (type == BomItemType.SEASONING) {
+    return "调料";
+  } else if (type == BomItemType.OIL) {
+    return "油气";
+  }
+  return "-";
+};
+
 export const MaterilialTypes = {
   PROCESSSELF: 1,
   PROCESSOUT: 2,

@@ -4,6 +4,7 @@ import { message } from "@/utils/message";
 import { handleTree } from "@/utils/tree";
 import { addDialog } from "@/components/ReDialog/index";
 import EditFrom from "./add.vue";
+import { EnterpriseType, getEnterpriseType } from "@/utils/Common";
 export function useEnterprise() {
   const loading = ref(false);
   const addFormRef = ref();
@@ -12,6 +13,12 @@ export function useEnterprise() {
       label: "企业名称",
       prop: "enterpriseName",
       align: "left"
+    },
+    {
+      label: "所属行业",
+      prop: "enterpriseType",
+      align: "center",
+      formatter: row => getEnterpriseType(row.enterpriseType)
     },
     {
       label: "联系人",
@@ -51,6 +58,7 @@ export function useEnterprise() {
     account: string;
     password: string;
     ps: string;
+    enterpriseType: number;
   }
   onMounted(() => {
     onSearch();
@@ -78,7 +86,8 @@ export function useEnterprise() {
           expireTime: row?.expireTime ?? "",
           account: row?.account ?? "",
           password: row?.password ?? "",
-          ps: row?.ps ?? ""
+          ps: row?.ps ?? "",
+          enterpriseType: row?.enterpriseType ?? EnterpriseType.CANYIN
         }
       },
       width: "40%",

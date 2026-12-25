@@ -476,7 +476,7 @@ public class SaleController {
         //获取详单
         ArrayList<OrderItemSale> list_result = new ArrayList<>();
         for (OrdersSale order : list) {
-            List<OrderItemSale> list_items = orderItemSaleService.lambdaQuery().eq(OrderItemSale::getOrderId, order.getId()).list();
+            List<OrderItemSale> list_items = orderItemSaleService.lambdaQuery().eq(OrderItemSale::getOrderId, order.getId()).eq(OrderItemSale::getSaleType, SaleTypes.CCP).list();
             List<OrderItemSale> list_items_sale = list_items.stream().filter(item -> item.getMaterialTypes().contains(MaterialTypes.SALE + "")).toList();
             for (OrderItemSale item : list_items_sale) {
                 item.setLinkman(order.getLinkman());

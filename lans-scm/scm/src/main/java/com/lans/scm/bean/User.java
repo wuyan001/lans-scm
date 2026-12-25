@@ -113,6 +113,12 @@ public class User implements Serializable, UserDetails {
     @TableField(exist = false)
     private int deptType;
 
+    /**
+     * 所属行业 1餐饮业 2制造业（非表字段，登录时从 enterprise 表回填）
+     */
+    @TableField(exist = false)
+    private Integer enterpriseType;
+
     //角色
     @TableField(exist = false)
     private List<Role> roles;

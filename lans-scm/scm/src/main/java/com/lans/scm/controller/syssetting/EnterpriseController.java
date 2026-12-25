@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.lans.scm.bean.*;
 import com.lans.scm.common.DeptType;
+import com.lans.scm.common.EnterpriseType;
 import com.lans.scm.common.RoleTags;
 import com.lans.scm.common.SupplierType;
 import com.lans.scm.service.*;
@@ -42,6 +43,9 @@ public class EnterpriseController {
         boolean type_add = false;
         System.out.println("========================");
         System.out.println(enterprise);
+        if (enterprise.getEnterpriseType() == null) {
+            enterprise.setEnterpriseType(EnterpriseType.CANYIN);
+        }
         enterpriseService.saveOrUpdate(enterprise);
         User user = userService.getById(enterprise.getUid());
         if (user == null) { //新增

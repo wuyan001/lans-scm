@@ -1,16 +1,242 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <title>Title</title>
-    <style></style>
-  </head>
-  <!--flex:宽度不够,会压缩子元素的宽度,导致实际宽度小于设置宽度-->
-  <div style="display: flex; width: 1800px; overflow: scroll">
-    <div style="min-width: 2600px; background-color: red; flex-shrink: 0">1111</div>
-    <div style="min-width: 1300px; background-color: blue; flex-shrink: 0">1111</div>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>el-steps 竖向处理记录</title>
+  <!-- Element Plus 样式 CDN -->
+  <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css" />
+  <style>
+    body {
+      background-color: #fff;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    .record-container {
+      max-width: 520px;
+    }
+
+    .record-header {
+      font-size: 16px;
+      font-weight: 700;
+      color: #1f2329;
+      margin-bottom: 18px;
+    }
+
+    /* 调整 el-steps 整体样式 */
+    .custom-steps .el-step.is-vertical {
+      /* 移除默认高度限制，让内容自由撑开 */
+      height: auto;
+    }
+
+    /* 每个步骤的间距 */
+    .custom-steps .el-step.is-vertical .el-step__head {
+      padding-bottom: 12px;
+    }
+
+    /* 右侧内容区域对齐调整 */
+    .custom-steps .el-step.is-vertical .el-step__main {
+      padding-left: 4px;
+      padding-bottom: 16px;
+    }
+
+    /* 隐藏 el-step 默认的标题下边距，由我们自定义控制 */
+    .custom-steps .el-step__title {
+      padding-bottom: 5px;
+      line-height: 24px;
+    }
+
+    /* 调整左侧竖线：穿过圆形头像中心 */
+    .custom-steps .el-step.is-vertical .el-step__line {
+      width: 1px;
+      background-color: red;
+      top: 26px;       /* 从头像底部附近开始 */
+      bottom: 10px;   /* 一直延伸到下一个头像 */
+      left: 16px;      /* 对齐 32px 宽头像的中心 (16px) */
+    }
+
+    /* 最后一个步骤隐藏底线（或者你也可以保留延伸到最后一个头像） */
+    .custom-steps .el-step:last-child .el-step__line {
+      //display: none;
+    }
+
+    /* 圆形头像 */
+    .avatar-circle {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    /* 李强：浅蓝底蓝字 */
+    .avatar-blue {
+      background-color: #dbeafe;
+      color: #3b82f6;
+    }
+
+    /* 王敏：浅灰底黑字 */
+    .avatar-gray {
+      background-color: #f2f3f5;
+      color: #1f2329;
+    }
+
+    /* 内容行 */
+    .step-content-line {
+      font-size: 14px;
+      color: #4e5969;
+      line-height: 22px;
+    }
+
+    .step-user {
+      font-weight: 600;
+      color: #1f2329;
+      margin-right: 8px;
+    }
+
+    .step-action {
+      color: #4e5969;
+    }
+
+    .step-bold {
+      font-weight: 600;
+      color: #1f2329;
+    }
+
+    .step-extra {
+      color: #4e5969;
+      margin-left: 8px;
+    }
+
+    /* 副文本描述 */
+    .step-desc {
+      margin-top: 4px;
+      font-size: 14px;
+      color: #4e5969;
+      line-height: 22px;
+    }
+
+    /* 图片缩略图 */
+    .step-img {
+      margin-top: 10px;
+      width: 140px;
+      height: 96px;
+      object-fit: cover;
+      border-radius: 6px;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+<div id="app">
+  <div class="record-container">
+    <div class="record-header">处理记录</div>
+
+    <!-- el-steps 竖向 -->
+    <el-steps direction="vertical" :active="records.length" class="custom-steps">
+      <el-step v-for="(item, index) in records" :key="index">
+
+        <!-- 自定义图标：圆形姓氏头像 -->
+        <template #icon>
+          <div :class="['avatar-circle', item.avatarClass]">
+            {{ item.avatar }}
+          </div>
+        </template>
+
+        <!-- 自定义标题：姓名 + 动作 + 标签 -->
+        <template #title>
+          <div class="step-content-line">
+            <span class="step-user">{{ item.user }}</span>
+            <span class="step-action">{{ item.action }}</span>
+            <span v-if="item.tag" class="step-bold" style="margin-left: 8px;">{{ item.tag }}</span>
+            <span v-if="item.extra" class="step-extra">{{ item.extra }}</span>
+          </div>
+        </template>
+
+        <!-- 自定义描述：详细说明 + 图片 -->
+        <template #description>
+          <div v-if="item.desc" class="step-desc">{{ item.desc }}</div>
+          <img v-if="item.img" :src="item.img" class="step-img" alt="图片" />
+        </template>
+
+      </el-step>
+    </el-steps>
   </div>
-  <body>
-    <script></script>
-  </body>
+</div>
+
+<!-- Vue 3 CDN -->
+<script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+<!-- Element Plus CDN -->
+<script src="https://unpkg.com/element-plus/dist/index.full.js"></script>
+
+<script>
+  const { createApp, ref } = Vue;
+
+  createApp({
+    setup() {
+      // 按图片从上到下顺序的数据
+      const records = ref([
+        {
+          avatar: '李',
+          user: '李强',
+          action: '关闭服务',
+          avatarClass: 'avatar-blue'
+        },
+        {
+          avatar: '李',
+          user: '李强',
+          action: '处理完成',
+          avatarClass: 'avatar-blue'
+        },
+        {
+          avatar: '李',
+          user: '李强',
+          action: '登记寄出',
+          extra: 'SF1420087001',
+          desc: '寄 5V/1A 充电器 1 个',
+          avatarClass: 'avatar-blue'
+        },
+        {
+          avatar: '李',
+          user: '李强',
+          action: '选择对策',
+          tag: '配件邮寄',
+          extra: '要求 2026-12-01 寄出',
+          avatarClass: 'avatar-blue'
+        },
+        {
+          avatar: '李',
+          user: '李强',
+          action: '添加记录',
+          desc: '远程看过视频，充电指示灯不亮。换同规格手机充电器后能充电，判断充电器坏。',
+          img: 'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=300&q=60',
+          avatarClass: 'avatar-blue'
+        },
+        {
+          avatar: '王',
+          user: '王敏',
+          action: '派发给',
+          tag: '李强',
+          avatarClass: 'avatar-gray'
+        },
+        {
+          avatar: '王',
+          user: '王敏',
+          action: '创建工单',
+          avatarClass: 'avatar-gray'
+        }
+      ]);
+
+      return { records };
+    }
+  }).use(ElementPlus).mount('#app');
+</script>
+
+</body>
 </html>
