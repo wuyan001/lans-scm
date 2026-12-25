@@ -71,7 +71,7 @@ const pagination = reactive<PaginationProps>({
   currentPage: 1,
   background: true,
   align: "center",
-  small: true
+  size: "small"
 });
 const loading = ref(false);
 const list_data = ref([]);

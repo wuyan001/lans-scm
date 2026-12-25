@@ -26,7 +26,7 @@ const pagination = reactive<PaginationProps>({
   pageSize: 50,
   pageSizes: [50, 100, 200],
   total: 0,
-  small: true
+  size: "small"
 });
 
 const getFlowDetail = () => {

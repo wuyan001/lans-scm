@@ -100,7 +100,7 @@ export function useHooks() {
     currentPage: 1,
     background: true,
     align: "center",
-    small: true
+    size: "small"
   });
   onMounted(() => {
     onSearch();

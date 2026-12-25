@@ -171,7 +171,7 @@ export function useWarehouseHook() {
     background: true,
     style: { paddingRight: "12px" },
     align: "right",
-    small: true
+    size: "small"
   });
   onMounted(() => {
     setDefaultDateRange();

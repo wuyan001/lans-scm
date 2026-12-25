@@ -151,7 +151,6 @@ const openSerialDialog = async row => {
           :columns="dynamicColumns"
           :loading="loading"
           :pagination="pagination"
-          :paginationSmall="true"
           row-key="id"
           :header-cell-style="{
             background: 'var(--el-table-row-hover-bg-color)',

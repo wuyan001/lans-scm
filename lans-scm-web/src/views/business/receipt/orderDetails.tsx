@@ -84,10 +84,11 @@ export function useDetailHooks() {
     row.inventoryName = inventory.inventoryName;
   };
   const onSearch = async () => {
+    if (Number.isNaN(orderId)) return;
     const { data } = await getOne("/pszx/chuku/getById2", { orderId: orderId });
-    order.value = data;
+    order.value = data ?? {};
     // outboundTime.value = data.outboundTime || "";
-    list_data.value = data.list_items;
+    list_data.value = data?.list_items ?? [];
   };
 
   return {

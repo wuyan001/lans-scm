@@ -83,7 +83,7 @@ export function useHook() {
     pageSize: 30,
     pageSizes: [30, 50, 100, 200],
     total: 0,
-    small: true
+    size: "small"
   });
 
   const start_date = dayjs().add(-1, "month").format("YYYY-MM-DD");

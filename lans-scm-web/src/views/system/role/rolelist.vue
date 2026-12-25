@@ -129,8 +129,7 @@ const list_role_dept = [
             adaptive
             :data="list_data"
             :columns="dynamicColumns"
-            :pagination="pagination"
-            :paginationSmall="size === 'small' ? true : false"
+            :pagination="{ ...pagination, size: size === 'small' ? 'small' : 'default' }"
             :header-cell-style="{
               background: 'var(--el-table-row-hover-bg-color)',
               color: 'var(--el-text-color-primary)'

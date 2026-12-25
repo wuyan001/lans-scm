@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lans.scm.bean.*;
 import com.lans.scm.common.*;
+import com.lans.scm.json.mobile.OrderPojo;
 import com.lans.scm.service.*;
 import com.lans.scm.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,7 +15,10 @@ import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @RequestMapping("requestOrder")
 @RestController
@@ -145,6 +149,8 @@ public class RequestOrderController {
 
         return  Result.success();
     }
+
+
 
 }
 

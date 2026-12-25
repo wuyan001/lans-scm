@@ -13,7 +13,7 @@ export function useHomeHooks() {
     currentPage: 1,
     background: true,
     align: "center",
-    small: true
+    size: "small"
   });
   const startTime = dayjs().subtract(1, "day").format("YYYY-MM-DD");
   const endTime = dayjs().add(1, "day").format("YYYY-MM-DD");

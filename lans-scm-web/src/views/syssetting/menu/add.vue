@@ -94,9 +94,9 @@ defineExpose({ getRef });
       <el-col :span="12">
         <el-form-item label="类型" prop="type">
           <el-radio-group v-model="newFormInline.type">
-            <el-radio :label="0">目录</el-radio>
-            <el-radio :label="1">菜单</el-radio>
-            <el-radio :label="2">接口</el-radio>
+            <el-radio :value="0">目录</el-radio>
+            <el-radio :value="1">菜单</el-radio>
+            <el-radio :value="2">接口</el-radio>
           </el-radio-group>
         </el-form-item>
       </el-col>

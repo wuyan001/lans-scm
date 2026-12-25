@@ -199,13 +199,22 @@ class PureHttp {
     });
   }
 
-  /** 通用请求工具函数 */
+  //   axios.get('/api/user/list', {
+  //   params: {
+  //     page: 1,
+  //     size: 10,
+  //     keyword: 'abc'
+  //   }
+  // });
+  // 实际请求：/api/user/list?page=1&size=10&keyword=abc
+
+  /** 通用请求工具函数----param是一个对象 */
   public get<T>(url: string, param?: any): Promise<T> {
     // 单独处理自定义请求/响应回调
     return new Promise((resolve, reject) => {
       url = prefix + url;
       PureHttp.axiosInstance
-        .get(url, { params: param })
+        .get(url, { params: param }) //param---是一个对象
         .then((response: undefined) => {
           resolve(response);
         })

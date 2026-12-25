@@ -245,7 +245,6 @@ const expandColumns = (parentRow: any) => [
       <!--      @page-size-change="onSizeChange"-->
       <!--      @page-current-change="onCurrentChange"-->
       <!--      :pagination="pagination"-->
-      <!--      :paginationSmall="true"-->
       <template v-slot="{ dynamicColumns }">
         <pure-table
           ref="ref_table"

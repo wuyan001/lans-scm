@@ -58,7 +58,6 @@ const list_units = computed(() =>
             :size="size"
             :data="list_units"
             :columns="dynamicColumns"
-            :paginationSmall="size === 'small' ? true : false"
             :header-cell-style="{
               background: 'var(--el-table-row-hover-bg-color)',
               color: 'var(--el-text-color-primary)'

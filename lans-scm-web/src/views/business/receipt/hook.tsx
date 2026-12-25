@@ -14,7 +14,7 @@ export function useHomeHooks() {
     currentPage: 1,
     background: true,
     align: "center",
-    small: true
+    size: "small"
   });
   //设置默认开始结束时间----前一天和后一天
   const startTime = dayjs().subtract(1, "day").format("YYYY-MM-DD");

@@ -66,10 +66,11 @@ export function useInventoryItems(tableRef: Ref) {
   );
 
   async function onSearch() {
+    if (Number.isNaN(inventoryId)) return;
     loading.value = true;
     // const {data} = await getList("/goodsSupplier/list", {
     const { data } = await getList("/inventory/listItems", { inventoryId });
-    dataList.value = data;
+    dataList.value = data ?? [];
     loading.value = false;
   }
 

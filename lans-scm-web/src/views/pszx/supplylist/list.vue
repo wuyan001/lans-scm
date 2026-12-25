@@ -95,7 +95,6 @@ const onSearch2 = () => {
           :data="dataList"
           :columns="dynamicColumns"
           :pagination="pagination"
-          :paginationSmall="true"
           :header-cell-style="{
             background: '#dcdcdc',
             color: '#000',

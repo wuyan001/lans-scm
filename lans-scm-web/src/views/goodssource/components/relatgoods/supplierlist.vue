@@ -14,7 +14,7 @@ const pagination = reactive<PaginationProps>({
   currentPage: 1,
   background: true,
   align: "center",
-  small: true
+  size: "small"
 });
 const formRef = ref();
 const form = reactive({
@@ -122,7 +122,6 @@ async function onSearch(filter: boolean = false) {
           :data="dataList"
           :columns="dynamicColumns"
           :pagination="pagination"
-          :paginationSmall="size === 'small' ? true : false"
           :header-cell-style="{
             background: 'var(--el-table-row-hover-bg-color)',
             color: 'var(--el-text-color-primary)'

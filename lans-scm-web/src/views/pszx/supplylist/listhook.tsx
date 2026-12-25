@@ -268,7 +268,7 @@ export function useHook() {
     pageSizes: [100, 150, 200, 300],
     background: true,
     align: "center",
-    small: true
+    size: "small"
   });
 
   async function onSearch() {

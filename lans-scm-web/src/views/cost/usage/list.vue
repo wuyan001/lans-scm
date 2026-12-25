@@ -459,96 +459,101 @@ const submitImport = async () => {
 
 <template>
   <div>
-    <div class="flex items-start usage-split">
-      <div class="w-[60%] pr-3">
-        <PureTableBar title="" :columns="columns" @refresh="onSearch">
-          <template #buttons>
-            <div class="flex items-center">
-              <el-form :model="form" inline style="margin-right: 8px">
-                <el-form-item prop="date">
-                  <span style="font-size: 13px; width: 60px">销售日期:</span>
-                  <el-date-picker
-                    v-model="form.date"
-                    style="width: 220px"
-                    value-format="YYYY-MM-DD"
-                    format="YYYY-MM-DD"
-                    :clearable="false"
-                    type="daterange"
-                    range-separator="至"
-                    size="small" />
-                </el-form-item>
-                <el-form-item prop="goodsName">
-                  <span style="font-size: 13px; width: 60px">菜品:</span>
-                  <el-input
-                    v-model="form.goodsName"
-                    style="width: 160px"
+    <div class="usage-split">
+      <el-splitter class="usage-splitter">
+        <el-splitter-panel size="55%">
+          <div class="usage-left">
+            <PureTableBar title="" :columns="columns" @refresh="onSearch">
+              <template #buttons>
+                <div class="flex items-center">
+                  <el-form :model="form" inline style="margin-right: 8px">
+                    <el-form-item prop="date">
+                      <span style="font-size: 13px; width: 60px">销售日期:</span>
+                      <el-date-picker
+                        v-model="form.date"
+                        style="width: 220px"
+                        value-format="YYYY-MM-DD"
+                        format="YYYY-MM-DD"
+                        :clearable="false"
+                        type="daterange"
+                        range-separator="至"
+                        size="small" />
+                    </el-form-item>
+                    <el-form-item prop="goodsName">
+                      <span style="font-size: 13px; width: 60px">菜品:</span>
+                      <el-input
+                        v-model="form.goodsName"
+                        style="width: 160px"
+                        size="small"
+                        class="inline-block"
+                        placeholder="菜品名称"
+                        clearable />
+                    </el-form-item>
+                    <el-form-item>
+                      <el-button type="primary" plain size="small" @click="onSearch">查询</el-button>
+                      <el-button plain size="small" @click="resetForm">重置</el-button>
+                      <el-button plain size="small" @click="downloadfile"> 模板下载</el-button>
+                      <el-button type="primary" size="small" @click="openImport">导入Excel</el-button>
+                    </el-form-item>
+                  </el-form>
+                </div>
+              </template>
+              <template v-slot="{ dynamicColumns }">
+                <div class="usage-left-table">
+                  <pure-table
+                    :columns="dynamicColumns"
                     size="small"
-                    class="inline-block"
-                    placeholder="菜品名称"
-                    clearable />
-                </el-form-item>
-                <el-form-item>
-                  <el-button type="primary" plain size="small" @click="onSearch">查询</el-button>
-                  <el-button plain size="small" @click="resetForm">重置</el-button>
-                  <el-button plain size="small" @click="downloadfile"> 模板下载</el-button>
-                  <el-button type="primary" size="small" @click="openImport">导入Excel</el-button>
-                </el-form-item>
-              </el-form>
+                    :data="list_data"
+                    :loading="loading"
+                    border
+                    row-key="id"
+                    highlight-current-row
+                    show-summary
+                    :summary-method="getSummaries"
+                    :pagination="pagination"
+                    @row-click="onRowClick"
+                    @page-size-change="onSizeChange"
+                    @page-current-change="onCurrentChange" />
+                </div>
+              </template>
+            </PureTableBar>
+          </div>
+        </el-splitter-panel>
+        <el-splitter-panel size="45%">
+          <div class="usage-detail">
+            <div class="usage-detail-header">
+              <span class="usage-detail-title">理论耗用明细</span>
+              <span v-if="selectedUsage" class="usage-detail-goods">{{ selectedUsage.goodsName }}</span>
+              <span v-if="selectedUsage" class="usage-detail-info">
+                销售日期：{{ selectedUsage.saleDate }}　销售数量：{{ formatDetailCount(selectedUsage.saleCount) }}
+              </span>
             </div>
-          </template>
-          <template v-slot="{ dynamicColumns }">
-            <pure-table
-              :columns="dynamicColumns"
-              size="small"
-              :data="list_data"
-              :loading="loading"
-              border
-              row-key="id"
-              highlight-current-row
-              show-summary
-              :summary-method="getSummaries"
-              :pagination="pagination"
-              adaptive
-              @row-click="onRowClick"
-              @page-size-change="onSizeChange"
-              @page-current-change="onCurrentChange" />
-          </template>
-        </PureTableBar>
-      </div>
-
-      <div class="w-[40%] usage-detail">
-        <div class="usage-detail-header">
-          <span class="usage-detail-title">理论耗用明细</span>
-          <span v-if="selectedUsage" class="usage-detail-goods">{{ selectedUsage.goodsName }}</span>
-          <span v-if="selectedUsage" class="usage-detail-info">
-            销售日期：{{ selectedUsage.saleDate }}　销售数量：{{ formatDetailCount(selectedUsage.saleCount) }}
-          </span>
-        </div>
-        <div class="usage-detail-table">
-          <el-table
-            v-loading="loadingDetail"
-            :data="list_detail"
-            size="small"
-            border
-            height="100%"
-            style="width: 100%"
-            :header-cell-style="{ background: '#dcdcdc', color: '#000' }">
-            <el-table-column type="index" label="序号" width="60" align="center" />
-            <el-table-column prop="goodsName" label="物料名称" min-width="140" show-overflow-tooltip />
-            <el-table-column prop="unit" label="基础单位" width="90" align="center" />
-            <el-table-column prop="bomRatio" label="BOM比例" width="120" align="center">
-              <template #default="{ row }">{{ formatDetailRatio(row.bomRatio) }}</template>
-            </el-table-column>
-            <el-table-column prop="theoryCount" label="理论耗用量" width="110" align="center">
-              <template #default="{ row }">{{ formatDetailCount(row.theoryCount) }}</template>
-            </el-table-column>
-            <template #empty>
-              <span v-if="!selectedUsage">请点击左侧菜品查看BOM耗用明细</span>
-              <span v-else>该菜品暂无理论耗用明细（可能未配置BOM）</span>
-            </template>
-          </el-table>
-        </div>
-      </div>
+            <div class="usage-detail-table">
+              <el-table
+                v-loading="loadingDetail"
+                :data="list_detail"
+                size="small"
+                border
+                style="width: 100%"
+                :header-cell-style="{ background: '#dcdcdc', color: '#000' }">
+                <el-table-column type="index" label="序号" width="60" align="center" />
+                <el-table-column prop="goodsName" label="物料名称" min-width="140" show-overflow-tooltip />
+                <el-table-column prop="unit" label="基础单位" width="90" align="center" />
+                <el-table-column prop="bomRatio" label="BOM比例" width="120" align="center">
+                  <template #default="{ row }">{{ formatDetailRatio(row.bomRatio) }}</template>
+                </el-table-column>
+                <el-table-column prop="theoryCount" label="理论耗用量" width="110" align="center">
+                  <template #default="{ row }">{{ formatDetailCount(row.theoryCount) }}</template>
+                </el-table-column>
+                <template #empty>
+                  <span v-if="!selectedUsage">请点击左侧菜品查看BOM耗用明细</span>
+                  <span v-else>该菜品暂无理论耗用明细（可能未配置BOM）</span>
+                </template>
+              </el-table>
+            </div>
+          </div>
+        </el-splitter-panel>
+      </el-splitter>
     </div>
 
     <el-dialog
@@ -715,10 +720,56 @@ const submitImport = async () => {
   margin-bottom: 0;
 }
 
+// 左右两栏共用同一高度容器，保证两侧面板/表格高度一致
+.usage-split {
+  height: calc(100vh - 120px);
+}
+
+.usage-splitter {
+  height: 100%;
+
+  :deep(.el-splitter-panel) {
+    height: 100%;
+    overflow: hidden;
+  }
+}
+
+.usage-left {
+  height: 100%;
+  overflow: hidden;
+
+  // PureTableBar 根节点撑满整个左栏
+  > :deep(div) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.usage-left-table {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+
+  :deep(.pure-table) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  :deep(.el-table) {
+    flex: 1;
+    min-height: 0;
+  }
+}
+
 .usage-detail {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 120px);
+  height: 100%;
   padding: 0 8px 8px;
   background: var(--el-bg-color);
   border-radius: 4px;

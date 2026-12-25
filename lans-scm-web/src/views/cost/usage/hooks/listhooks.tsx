@@ -65,7 +65,7 @@ export function useUsageListHook() {
     pageSize: 50,
     pageSizes: [50, 100, 200, 300],
     total: 0,
-    small: true
+    size: "small"
   });
 
   const start_date = dayjs().add(-30, "day").format("YYYY-MM-DD");

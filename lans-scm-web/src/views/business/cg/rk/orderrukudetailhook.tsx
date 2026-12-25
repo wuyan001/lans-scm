@@ -82,10 +82,11 @@ export function useDetailHooks() {
     row.inventoryName = inventory.inventoryName;
   };
   const onSearch = async () => {
+    if (Number.isNaN(orderId)) return;
     const { data } = await getOne("/pszx/ruku/getById", { orderId: orderId });
-    order.value = data;
-    inboundTime.value = data.inboundTime;
-    list_data.value = data.list_items;
+    order.value = data ?? {};
+    inboundTime.value = data?.inboundTime ?? "";
+    list_data.value = data?.list_items ?? [];
   };
   const submit = () => {
     //1.校验是否都有仓库了

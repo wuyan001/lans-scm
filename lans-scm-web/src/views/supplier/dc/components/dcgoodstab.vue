@@ -158,7 +158,6 @@ const bindGoodsBatch = () => {
       size="small"
       :data="filterTableData.reverse()"
       :columns="columns"
-      :paginationSmall="true"
       @selection-change="handleSelectionChange">
       <template #operation="{ row }">
         <el-popconfirm :title="`是否确认要重新定义名称为${row.goods?.name}的这条数据`" @confirm="unBindGoods(row)">

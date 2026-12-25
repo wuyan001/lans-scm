@@ -141,7 +141,6 @@ const onSureReturn = () => {
             color: 'var(--el-text-color-primary)'
           }"
           :pagination="pagination"
-          :paginationSmall="true"
           @selection-change="handleSelectionChange"
           @page-size-change="onSizeChange"
           @page-current-change="onCurrentChange">

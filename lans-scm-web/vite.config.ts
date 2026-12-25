@@ -11,6 +11,14 @@ export default ({ mode }: ConfigEnv): UserConfigExport => {
     resolve: {
       alias
     },
+    css: {
+      preprocessorOptions: {
+        scss: {
+          // Vite 5 通过 Sass legacy API 编译（@pureadmin/theme 亦基于该 API 包装），屏蔽与升级无关的弃用告警
+          silenceDeprecations: ["legacy-js-api", "import"]
+        }
+      }
+    },
     // 服务端渲染
     server: {
       // 端口号

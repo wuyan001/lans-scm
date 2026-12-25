@@ -55,6 +55,8 @@ public class OrderUsageController {
      */
     @GetMapping("/list")
     public Result list(int currentPage, int pageSize, LocalDate startDate, LocalDate endDate, String goodsName) {
+        User user = LansTools.getUser();
+
         int enterpriseId = LansTools.getEnterPriseId();
         LambdaQueryWrapper<ItemUsage> wrapper = new LambdaQueryWrapper<ItemUsage>()
                 .eq(ItemUsage::getEnterpriseId, enterpriseId);
@@ -63,6 +65,10 @@ public class OrderUsageController {
         }
         if (!StrUtil.isEmptyIfStr(goodsName)) {
             wrapper.like(ItemUsage::getGoodsName, goodsName);
+        }
+        //1.判断是否是门店的
+        if (user.getMdId() != null){
+            wrapper.eq(ItemUsage::getMdId, user.getMdId());
         }
         wrapper.orderByDesc(ItemUsage::getSaleDate).orderByAsc(ItemUsage::getId);
         Page<ItemUsage> page = itemUsageService.page(new Page<>(currentPage, pageSize), wrapper);

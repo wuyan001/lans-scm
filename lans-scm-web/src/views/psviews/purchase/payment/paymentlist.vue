@@ -85,7 +85,6 @@ const gotoDetail = row => {
             color: 'var(--el-text-color-primary)'
           }"
           :pagination="pagination"
-          :paginationSmall="true"
           @page-size-change="onSizeChange"
           @page-current-change="onCurrentChange">
           <template #operation="{ row }">

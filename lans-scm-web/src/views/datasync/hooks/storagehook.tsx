@@ -194,7 +194,7 @@ export function useHooks() {
     background: true,
     style: { paddingRight: "12px" },
     align: "center",
-    small: true
+    size: "small"
   });
   onMounted(() => {
     // setDefaultDateRange();

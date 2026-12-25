@@ -119,6 +119,7 @@ export function useHook() {
   ];
 
   const onSearch = async () => {
+    if (!orderYsIds && !collId) return;
     loading.value = true;
     try {
       const { data } = await http_get_array("/orderPayment/getDetail", { orderYsIds, collId });

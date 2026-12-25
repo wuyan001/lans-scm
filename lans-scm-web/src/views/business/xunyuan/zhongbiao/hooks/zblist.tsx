@@ -119,7 +119,7 @@ export function useHook() {
     currentPage: 1,
     background: true,
     align: "right",
-    small: true
+    size: "small"
   });
   const start_date = dayjs().add(-14, "day").format("YYYY-MM-DD");
   const end_date = dayjs().format("YYYY-MM-DD");

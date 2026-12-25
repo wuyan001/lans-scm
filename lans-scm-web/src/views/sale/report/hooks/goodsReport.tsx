@@ -82,7 +82,7 @@ export function useGoodsReportHook() {
     pageSize: 100,
     pageSizes: [100, 150, 200, 300],
     total: 0,
-    small: true
+    size: "small"
   });
 
   const loading = ref(false);

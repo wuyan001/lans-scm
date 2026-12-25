@@ -50,7 +50,6 @@ const resetForm = formRefId => {
       :adaptiveConfig="{ offsetBottom: 56 }"
       size="small"
       :pagination="pagination"
-      :paginationSmall="true"
       :data="dataList"
       :columns="columns"
       :loading="loading"

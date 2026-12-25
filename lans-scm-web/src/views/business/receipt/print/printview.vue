@@ -31,14 +31,15 @@ const total_page = ref();
 const page_sum = ref([]);
 const page_loading = ref([]);
 const onSearch = async () => {
+  if (!orderIds) return;
   loading.value = true;
   // const { data } = await getOne(
   //   "/receipt/getOrderByIdWithStoreCount?orderId=" + orderId
   // );
   const { data } = await getOne("/receipt/getOrderByIdsWithStoreCount?orderIds=" + orderIds);
-  order.value = data as OrderInterface;
+  order.value = (data ?? null) as OrderInterface;
   //将order中的list_items,每12条,放到map集合中---list_items长度可能是8,可能是13,也可能是24,
-  let items = order.value.list_items;
+  let items = order.value?.list_items ?? [];
   //计算金额---使用配送数量
   items.forEach(item => {
     item.sum = (item.psCount * item.goodsPrice).toFixed(2);

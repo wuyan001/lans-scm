@@ -4,7 +4,7 @@ import { http_get_array } from "@/api/system";
 export function useGoodsDetailHook() {
   const list_data = ref([]);
   const loading = ref(false);
-  var item = ref(JSON.parse(history.state.item || "{}"));
+  var item = ref(JSON.parse(history.state.item || "{}") || {});
   const columns: TableColumnList = [
     {
       type: "index",
@@ -100,11 +100,12 @@ export function useGoodsDetailHook() {
       //存起来
       sessionStorage.setItem("item_json", JSON.stringify(item.value));
     } else {
-      item.value = JSON.parse(sessionStorage.getItem("item_json"));
+      item.value = JSON.parse(sessionStorage.getItem("item_json") || "{}") || {};
     }
     onSearch();
   });
   const onSearch = async () => {
+    if (!item.value?.subids) return;
     loading.value = true;
     const { data } = await http_get_array("/md/report/getGoodsDetail", { itemIds: item.value.subids });
     list_data.value = data;

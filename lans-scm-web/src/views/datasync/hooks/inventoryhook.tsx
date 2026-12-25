@@ -78,7 +78,7 @@ export function useInventoryHook() {
     background: true,
     style: { paddingRight: "12px" },
     align: "right",
-    small: true
+    size: "small"
   });
   const list_inventory_mds = ref([]);
   const list_inventory_pszx = ref([]);

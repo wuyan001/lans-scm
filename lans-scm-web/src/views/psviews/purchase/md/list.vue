@@ -410,7 +410,7 @@ const addBorderToRow = row => {
             </el-form-item>
             <el-form-item prop="payState">
               <span style="font-size: 13px">付款状态:</span>
-              <el-select v-model="form.payState" size="small" style="width: 120px">
+              <el-select v-model="form.payState" size="small" style="width: 120px" :empty-values="[undefined, null]">
                 <el-option label="全部" value="" />
                 <el-option label="未付款" :value="0" />
                 <el-option label="部分付款" :value="1" />
@@ -468,7 +468,6 @@ const addBorderToRow = row => {
             color: 'var(--el-text-color-primary)'
           }"
           :pagination="pagination"
-          :paginationSmall="true"
           showSummary
           :summary-method="getSummaries"
           @selection-change="handleSelectionChange"

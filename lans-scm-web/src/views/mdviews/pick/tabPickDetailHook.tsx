@@ -18,12 +18,13 @@ export function useItemDetail() {
   });
 
   const onSearch = () => {
+    if (Number.isNaN(orderId)) return;
     loading.value = true;
 
     getOne("/mdview/pick/getOrderByIdWithStoreCount", { orderId })
       .then(result => {
-        order.value = result.data as OrderInterface;
-        list_items.value = order.value.list_items;
+        order.value = (result.data ?? {}) as OrderInterface;
+        list_items.value = order.value.list_items ?? [];
       })
       .finally(() => {
         loading.value = false;
@@ -39,7 +40,7 @@ export function useItemDetail() {
       prop: "goodsName",
       align: "left",
       showOverflowTooltip: true,
-      minWidth: 140
+      width: 140
     },
 
     {
@@ -57,13 +58,13 @@ export function useItemDetail() {
     {
       label: "订货单位",
       prop: "unit",
-      minWidth: 80
+      width: 80
     },
-    {
-      label: "财务单位",
-      prop: "unitWeight",
-      minWidth: 80
-    },
+    // {
+    //   label: "财务单位",
+    //   prop: "unitWeight",
+    //   minWidth: 80
+    // },
 
     {
       label: "库存",
@@ -73,7 +74,7 @@ export function useItemDetail() {
     {
       label: "实收量",
       prop: "actualCount",
-      minWidth: 80
+      width: 80
     },
     {
       label: "操作",

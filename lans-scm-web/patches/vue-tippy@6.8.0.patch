@@ -1,0 +1,44 @@
+diff --git a/dist/vue-tippy.esm-browser.js b/dist/vue-tippy.esm-browser.js
+index b06317c..24f1ef2 100644
+--- a/dist/vue-tippy.esm-browser.js
++++ b/dist/vue-tippy.esm-browser.js
+@@ -4186,7 +4186,7 @@ function useTippy(el, opts = {}, settings = { mount: true, appName: 'Tippy' }) {
+             mount();
+         }
+     }
+-    if (vm) {
++    if (vm && !settings.noUnmountHook) {
+         onUnmounted(() => {
+             destroy();
+         });
+@@ -4516,7 +4516,7 @@ const directive = {
+         if (el.getAttribute('content') && !opts.content) {
+             opts.content = el.getAttribute('content');
+         }
+-        useTippy(el, opts);
++        useTippy(el, opts, { mount: true, appName: 'Tippy', noUnmountHook: true });
+     },
+     unmounted(el) {
+         if (el.$tippy) {
+diff --git a/dist/vue-tippy.mjs b/dist/vue-tippy.mjs
+index b06317c..24f1ef2 100644
+--- a/dist/vue-tippy.mjs
++++ b/dist/vue-tippy.mjs
+@@ -4186,7 +4186,7 @@ function useTippy(el, opts = {}, settings = { mount: true, appName: 'Tippy' }) {
+             mount();
+         }
+     }
+-    if (vm) {
++    if (vm && !settings.noUnmountHook) {
+         onUnmounted(() => {
+             destroy();
+         });
+@@ -4516,7 +4516,7 @@ const directive = {
+         if (el.getAttribute('content') && !opts.content) {
+             opts.content = el.getAttribute('content');
+         }
+-        useTippy(el, opts);
++        useTippy(el, opts, { mount: true, appName: 'Tippy', noUnmountHook: true });
+     },
+     unmounted(el) {
+         if (el.$tippy) {

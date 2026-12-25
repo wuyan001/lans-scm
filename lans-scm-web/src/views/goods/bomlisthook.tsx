@@ -207,7 +207,7 @@ export function useHooks() {
     currentPage: 1,
     background: true,
     align: "center",
-    small: true
+    size: "small"
   });
   const adaptiveConfig: AdaptiveConfig = {
     /** 表格距离页面底部的偏移量，默认值为 `96` */

@@ -102,7 +102,7 @@ export function useHook() {
     pageSize: 30,
     pageSizes: [30, 50, 100, 200],
     total: 0,
-    small: true
+    size: "small"
   });
 
   const loading = ref(false);

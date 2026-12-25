@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("xcx/pick")
@@ -208,6 +209,19 @@ public class PickXcxController {
             wrapper.like("goodsTypePath", cate1_id + ","+cate2_id);
         }
 
+//        List<Integer> list_goodsTypeIds = new ArrayList<>();
+//        if (cate1_id == null && cate2_id == null) { //查询所有商品
+//
+//        } else if (cate1_id != null && cate2_id == null) { //查询二级目录下所有商品
+//            queryGoodsTypeId(cate1_id, list_goodsTypeIds);
+//            wrapper.inSql("goodsTypeId", list_goodsTypeIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
+//        } else { //查询一级下的二级下的商品
+//            queryGoodsTypeId(cate2_id, list_goodsTypeIds);
+//            wrapper.inSql("goodsTypeId", list_goodsTypeIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
+//        }
+
+
+
         //查询第几页数据---每页默认30条数据
         wrapper.last("limit " + (currPage - 1) * pageSize + "," + pageSize);
         List<Goods> list_goods = goodsService.list(wrapper);
@@ -235,6 +249,17 @@ public class PickXcxController {
         });
         orderItemService.saveOrUpdateBatch(order.getList_items());
         return Result.success();
+    }
+
+    //查询子类
+    public void queryGoodsTypeId(Integer goodsTypeId, List<Integer> list_goodsTypeIds) {
+        list_goodsTypeIds.add(goodsTypeId);
+        if (goodsTypeId != 0) {
+            List<Integer> list_parentIds = goodstypeService.getIdsByParentId(goodsTypeId);
+            list_parentIds.forEach(item -> {
+                queryGoodsTypeId(item, list_goodsTypeIds);
+            });
+        }
     }
 }
 

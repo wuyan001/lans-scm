@@ -343,7 +343,6 @@ const onDetailClosed = () => {
       :loading="loading"
       row-key="id"
       :pagination="pagination"
-      :paginationSmall="true"
       :header-cell-style="{
         background: 'var(--el-table-row-hover-bg-color)',
         color: 'var(--el-text-color-primary)'

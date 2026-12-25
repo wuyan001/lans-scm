@@ -110,7 +110,6 @@ const getSummaries = param => {
           size="small"
           :data="dataList"
           :pagination="pagination"
-          :paginationSmall="true"
           @page-size-change="onSizeChange"
           @page-current-change="onCurrentChange" />
       </template>

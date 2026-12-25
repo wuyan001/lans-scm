@@ -57,6 +57,7 @@ const focus_exchange = computed(() => {
 });
 
 const loadData = async () => {
+  if (!outinvId) return;
   loading.value = true;
   try {
     const params: any = {

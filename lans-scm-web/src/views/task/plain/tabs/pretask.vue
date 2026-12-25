@@ -224,7 +224,12 @@ const openSaleOrderDialog = (orderSaleIds: string) => {
               end-placeholder="结束时间" />
           </el-form-item>
           <el-form-item label="执行进度：" prop="executeState">
-            <el-select v-model="formdata.executeState" style="width: 140px" size="small" :clearable="false">
+            <el-select
+              v-model="formdata.executeState"
+              style="width: 140px"
+              size="small"
+              :clearable="false"
+              :empty-values="[undefined, null]">
               <el-option label="全部" value="" />
               <el-option label="未执行" :value="OrderExecuteState.NOT" />
               <el-option label="执行中" :value="OrderExecuteState.executing" />

@@ -61,7 +61,6 @@ const selectSupplier = val => {
           row-key="id"
           size="small"
           :data="order.list_items"
-          :paginationSmall="true"
           :header-row-style="{
             background: 'var(--el-table-row-hover-bg-color)',
             color: 'var(--el-text-color-primary)'

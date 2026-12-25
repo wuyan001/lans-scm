@@ -117,7 +117,9 @@ export function useInventoryItems() {
   const dataList = ref([]);
   const inventory = ref();
   const filterTableData = computed(() =>
-    dataList.value.filter(item => !goodsName_internal.value || item.goodsName.includes(goodsName_internal.value))
+    (dataList.value ?? []).filter(
+      item => !goodsName_internal.value || item.goodsName?.includes(goodsName_internal.value)
+    )
   );
 
   async function onSearch() {
@@ -125,7 +127,7 @@ export function useInventoryItems() {
     // const {data} = await getList("/goodsSupplier/list", {
     const { data } = await getOne("/mdview/inventory/listItems");
     inventory.value = data;
-    dataList.value = inventory.value?.list_items;
+    dataList.value = inventory.value?.list_items ?? [];
     loading.value = false;
   }
 
