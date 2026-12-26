@@ -282,15 +282,17 @@ public class InventoryItemsServiceImpl extends ServiceImpl<InventoryItemsMapper,
     }
 
     @Override
-    public void updateCountByMdPick(long mdId, OrderItemChuku chukuItem) {
+    public void updateCountByMdPick(long mdId, OrderItemChuku chukuItem, Long pickItemId) {
         List<InventoryItems> list_inventory_items = inventoryItemsMapper.getByGoodsId(chukuItem.getGoodsId(), (int) mdId);
         InventoryItems inventoryItems = list_inventory_items.get(0);
         //临时变量
         inventoryItems.setBeforeSoreCount(inventoryItems.getCount());
         inventoryItems.setBeforeCostPrice(inventoryItems.getCostPrice());
 
-        //1.仓库更新
-        Pair<BigDecimal, BigDecimal> bg_cout_cost = updateSubtractCostPrice(inventoryItems, chukuItem.getCount(), chukuItem.getGoodsPrice());
+        //1.仓库更新---出库价取当前成本价,成本价不变
+        String costPrice = inventoryItems.getCostPrice() == null || inventoryItems.getCostPrice().trim().isEmpty()
+                ? "0" : inventoryItems.getCostPrice();
+        Pair<BigDecimal, BigDecimal> bg_cout_cost = updateSubtractCostPrice(inventoryItems, chukuItem.getCount(), costPrice);
         float remain_count_f = bg_cout_cost.getKey().floatValue();
         float cost_price_f = bg_cout_cost.getValue().floatValue();
 
@@ -301,8 +303,27 @@ public class InventoryItemsServiceImpl extends ServiceImpl<InventoryItemsMapper,
         inventoryItems.setCount(remain_count_f+"");
         inventoryItems.setCostPrice(cost_price_f+"");
         saveOrUpdate(inventoryItems);
-        //2.库存流水
-        boolean b = inventoryFlowService.saveByPickChuKuItem(chukuItem, inventoryItems);
+        //2.库存流水---itemId指向 order_item_pick.id
+        boolean b = inventoryFlowService.saveByPickChuKuItem(chukuItem, pickItemId, inventoryItems);
+    }
+
+    @Override
+    public void updateCountByMdPickReturn(OrderItemPickReturn itemReturn, OrdersPick pickOrder) {
+        InventoryItems inventoryItems = getByGoodsId2(itemReturn.getGoodsId(), itemReturn.getMdId());
+        if (inventoryItems == null) {
+            throw new RuntimeException("仓库中没有找到:" + itemReturn.getGoodsName() + ",无法退料");
+        }
+        //临时变量
+        inventoryItems.setBeforeSoreCount(inventoryItems.getCount());
+        inventoryItems.setBeforeCostPrice(inventoryItems.getCostPrice());
+
+        //1.仓库更新---退料入库,数量加回,成本价保持不变
+        String beforeCount = StrUtil.isEmptyIfStr(inventoryItems.getCount()) ? "0" : inventoryItems.getCount();
+        BigDecimal afterCount = new BigDecimal(beforeCount).add(new BigDecimal(itemReturn.getCount()));
+        inventoryItems.setCount(afterCount.toPlainString());
+        updateById(inventoryItems);
+        //2.库存流水---itemId指向 order_item_pick_return.id
+        inventoryFlowService.saveByPickReturnItem(itemReturn, pickOrder, inventoryItems);
     }
 
 

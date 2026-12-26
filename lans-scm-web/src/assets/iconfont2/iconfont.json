@@ -1,0 +1,30 @@
+{
+  "id": "5263832",
+  "name": "lans-scm",
+  "font_family": "iconfont",
+  "css_prefix_text": "icon-",
+  "description": "",
+  "glyphs": [
+    {
+      "icon_id": "48789963",
+      "name": "小车-copy",
+      "font_class": "xiaoche",
+      "unicode": "e600",
+      "unicode_decimal": 58880
+    },
+    {
+      "icon_id": "2372601",
+      "name": "编辑",
+      "font_class": "bianji",
+      "unicode": "e682",
+      "unicode_decimal": 59010
+    },
+    {
+      "icon_id": "11391499",
+      "name": "复制",
+      "font_class": "fuzhi",
+      "unicode": "e637",
+      "unicode_decimal": 58935
+    }
+  ]
+}

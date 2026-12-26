@@ -26,7 +26,8 @@ export function useHooks() {
     { id: 11, name: "借出出库" },
     { id: 12, name: "借出归还入库" },
     { id: 13, name: "换货退回入库" },
-    { id: 14, name: "换货出库" }
+    { id: 14, name: "换货出库" },
+    { id: 15, name: "领料退料入库" }
   ]);
   const startOfMonth = dayjs().startOf("month").format("YYYY-MM-DD"); // 当月 1 号
   const endOfMonth = dayjs().endOf("month").format("YYYY-MM-DD"); // 当月月底

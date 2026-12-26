@@ -10,6 +10,7 @@ import EditPen from "@iconify-icons/ep/edit-pen";
 import { delBatch } from "@/api/system";
 import { message } from "@/utils/message";
 import Delete from "@iconify-icons/ep/delete";
+import AddFill from "@iconify-icons/ri/add-circle-line";
 
 defineOptions({
   name: "PickList"
@@ -33,7 +34,9 @@ const {
   onCurrentChange,
   onSearch,
   selectedNum,
-  handleDelete
+  handleDelete,
+  onReturn,
+  onCreate
 } = useReceipt();
 </script>
 
@@ -41,13 +44,14 @@ const {
   <div class="all">
     <el-form ref="formRef" :model="formdata" :inline="true" class="search-form bg-bg_color w-[99/100] pl-8 pt-[12px]">
       <el-form-item label="单号" prop="orderCode">
-        <el-input size="small" v-model="formdata.orderCode" clearable />
+        <el-input v-model="formdata.orderCode" size="small" clearable />
       </el-form-item>
-      <el-form-item label="到货日期：" prop="time">
+      <el-form-item label="创建日期：" prop="time">
         <el-date-picker
           v-model="formdata.time"
           type="daterange"
           size="small"
+          style="width: 220px"
           range-separator="到"
           format="YYYY-MM-DD"
           value-format="YYYY-MM-DD"
@@ -56,10 +60,11 @@ const {
       </el-form-item>
 
       <el-form-item>
-        <el-button type="primary" :icon="useRenderIcon(Search)" :loading="loading" @click="onSearch" size="small">
+        <el-button type="primary" :icon="useRenderIcon(Search)" :loading="loading" size="small" @click="onSearch">
           搜索
         </el-button>
         <el-button size="small" :icon="useRenderIcon(Refresh)" @click="resetForm(formRef)"> 重置 </el-button>
+        <el-button type="primary" :icon="useRenderIcon(AddFill)" size="small" @click="onCreate">新建</el-button>
       </el-form-item>
     </el-form>
     <pure-table
@@ -78,9 +83,12 @@ const {
       @page-size-change="onSizeChange"
       @page-current-change="onCurrentChange">
       <template #operation="{ row }">
+        <el-button link :disabled="!row.orderChukuId" type="primary" size="small" @click="onReturn(row)">
+          退料
+        </el-button>
         <el-popconfirm title="是否确认删除?" @confirm="handleDelete(row)">
           <template #reference>
-            <el-button link :disabled="row.shipped" type="primary" size="small"> 删除 </el-button>
+            <el-button link :disabled="row.orderChukuId" type="primary" size="small"> 删除 </el-button>
           </template>
         </el-popconfirm>
       </template>

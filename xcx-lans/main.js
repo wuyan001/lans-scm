@@ -19,7 +19,7 @@ import * as Pinia from 'pinia';
 import { $http } from '@lishugao/uni-request'
 
 uni.$http = $http
-$http.baseUrl = 'http://192.168.0.102:3000/'
+$http.baseUrl = 'http://192.168.0.101:3000/'
 // $http.baseUrl = 'https://www.lansdata.online:3000/'
 
 

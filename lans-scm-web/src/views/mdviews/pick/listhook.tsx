@@ -1,8 +1,7 @@
 import { useDetail } from "@/utils/routerskip";
 import { ref, reactive, onMounted } from "vue";
 import type { PaginationProps, AdaptiveConfig } from "@pureadmin/table";
-import { getPageList, http_get, removeById } from "@/api/system";
-import { getType, OrderState, OrderType } from "@/utils/Common";
+import { getPageList, removeById } from "@/api/system";
 import dayjs from "dayjs";
 import { message } from "@/utils/message";
 
@@ -19,12 +18,18 @@ export function useReceipt() {
   const onChangeTab = (order: any) => {
     toDetail(
       // { orderId: order.id, shipped: order.shipped },
-      { orderId: order.id, shipped: order.orderChukuId != 0 },
+      { orderId: order.id, shipped: !!order.orderChukuId },
       "query",
       "TabPickDetail",
       "/mdviews/pick/tabPickDetail",
       "单据"
     );
+  };
+  const onReturn = (row: any) => {
+    toDetail({ orderId: row.id }, "query", "TabPickReturn", "/mdviews/pick/return", `退料-${row.code ?? ""}`);
+  };
+  const onCreate = () => {
+    toDetail({}, "query", "TabPickCreate", "/mdviews/pick/create", "新建领料单");
   };
   const columns: TableColumnList = [
     {
@@ -35,6 +40,7 @@ export function useReceipt() {
       label: "单据编号",
       prop: "code",
       align: "left",
+      width: 160,
       showOverflowTooltip: true,
       cellRenderer: ({ row }) => (
         <span class="hover:underline hover:cursor-pointer text-sky-500" onClick={() => onChangeTab(row)}>
@@ -66,24 +72,17 @@ export function useReceipt() {
       width: 80
     },
     {
-      label: "验收状态",
-      width: 120,
-      formatter: row => {
-        return row.state == OrderState.WEIGHTBACKDJ ? "已验收" : "未验收";
-      }
-    },
-    {
       label: "出库状态",
       width: 120,
       formatter: row => {
-        return row.shipped ? "已出库" : "未出库";
+        return row.orderChukuId ? "已出库" : "未出库";
       }
     },
 
     {
       label: "操作",
       slot: "operation",
-      width: 120
+      width: 180
     }
   ];
 
@@ -148,10 +147,10 @@ export function useReceipt() {
   }
 
   const handleDelete = row => {
-    if (row.shipped) {
+    if (row.orderChukuId) {
       return message("已出库的单据不能删除", { type: "warning" });
     }
-    removeById("/receipt/delById_md", { orderId: row.id })
+    removeById("/mdview/pick/delById", { orderId: row.id })
       .then(res => {
         if (res.code == 200) {
           message("成功删除", { type: "success" });
@@ -174,6 +173,8 @@ export function useReceipt() {
     adaptiveConfig,
     dataList,
     handleDelete,
+    onReturn,
+    onCreate,
     pagination,
     selectedNum,
     tableRef

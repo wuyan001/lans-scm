@@ -13,7 +13,9 @@ public interface InventoryFlowService extends IService<InventoryFlow> {
       public boolean saveByTuiHuoItem(OrderItemReturn item, InventoryItems inventoryItem);
       public boolean saveByYsRuKuItem(OrderItemRuku item, InventoryItems inventoryItem);
       public boolean saveByYsAutoChuKuItem(OrderItemChuku item, InventoryItems inventoryItem);
-      public boolean saveByPickChuKuItem(OrderItemChuku item, InventoryItems inventoryItem);
+      public boolean saveByPickChuKuItem(OrderItemChuku item, Long itemId, InventoryItems inventoryItem);
+      //增加领料退料入库记录---itemId对应退料记录id
+      public boolean saveByPickReturnItem(OrderItemPickReturn itemReturn, OrdersPick pickOrder, InventoryItems inventoryItem);
 
       //销售出库
       public boolean saveBySaleOutItem(OrdersSaleOutinv order,OrderItemSaleOut item, InventoryItems inventoryItem);

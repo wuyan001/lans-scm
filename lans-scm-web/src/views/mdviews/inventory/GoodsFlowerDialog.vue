@@ -89,6 +89,16 @@ const columns: TableColumnList = [
       }
     }
   },
+  {
+    label: "退料",
+    width: 120,
+    formatter: row => {
+      if (row.type == InventoryFlowType.PICKRETURN) {
+        //领料退料入库
+        return row.count;
+      }
+    }
+  },
 
   {
     label: "库存量",

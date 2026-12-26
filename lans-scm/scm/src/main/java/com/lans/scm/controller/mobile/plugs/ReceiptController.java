@@ -146,7 +146,7 @@ public class ReceiptController {
             boolean b = list_purchases.addAll(list_sales2);
 
             return Result.success(list_purchases);
-        } else {  //厨师长,档口订货员--------下的采购单+领料单
+        } else {  //厨师长,档口订货员--------下的采购单
             //获取门店的id
             Dept dept_md = deptService.queryMdByUid(uid);
             if (dept_md == null) {
@@ -167,15 +167,11 @@ public class ReceiptController {
                     .isNull(Order::getYsTime)
                     .ge(Order::getPlainTime, lastWeekStart)  // 直接传日期对象
                     .le(Order::getPlainTime, nextWeekStart)
-                    .in(Order::getType, OrderType.YS, OrderType.PICK)
+                    .eq(Order::getType, OrderType.YS)
                     .list();
 
 
             list.forEach(order -> {
-                if (order.getType() == OrderType.PICK) {
-                    order.setType_str("领料单");
-                }
-
                 List<OrderItem> list_items = orderItemService.lambdaQuery().eq(OrderItem::getOrderId, order.getId()).list();
 
                 //考虑多单位---单位转换

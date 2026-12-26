@@ -23,36 +23,15 @@
 			<view class="item" @click="gotoDetail(item)" v-for="(item,i) in list_data " :key="i">
 				<view class="title1">
 					<text>单据编号:&nbsp;&nbsp;{{item.code}}</text>
-					<text>{{item.linkman}}</text>
 				</view>
-				<view class="title2 plainTime">
-					<text>收货日期:&nbsp;&nbsp;{{item.plainTime}}</text>
-				</view>
-			
 				<view class="title2">
 					<text>下单部门:&nbsp;&nbsp;{{item.deptName}}</text>
 				</view>
 				<view class="title2">
 					<text>品种数量:&nbsp;&nbsp;{{item.count}}</text>
 				</view>
-				
-		<!-- 		<view class="title3">
-					<text>接单进度:&nbsp;&nbsp;</text>
-					<progress  active-color="#fbb957"    font-size="13" stroke-width="3"    :percent="item.percent_weight" />
-				    <text>{{item.count_weight}}/{{item.count}}</text>
-				</view> -->
-				<view class="title3">
-					<text>验收进度:&nbsp;&nbsp;</text>
-					<progress active-color="#fbb957"    font-size="13" stroke-width="3"   :percent="item.percent_weight_back" />
-				    <text>{{item.count_weight_back}}/{{item.count}}</text>
-				</view>
 				<view class="title2">
 					<text>{{item.createTime}}</text>
-					<view class="titlesub2">
-						<text>合计&nbsp;</text>
-						<text class="money">¥{{item.sum}}</text>
-					</view>
-					<!-- <text>下单人:nbsp;&nbsp;{{item.linkman}}</text> -->
 				</view>
 			</view>
 		</scroll-view>
@@ -90,15 +69,6 @@
 			uid: userinfo.uid
 		})
 		cb && cb()
-		data.data.forEach(order =>{
-		let count = 	parseInt(order.count)
-			if(count != 0 ){
-				// let percent_weight =( order.count_weight *100 /count).toFixed(1)
-				let percent_weight_back = (order.count_weight_back * 100 / count).toFixed(1)
-			    // order.percent_weight = percent_weight
-				order.percent_weight_back = percent_weight_back
-			}
-		})
 		list_data.value = data.data
 	}
 	const createReceipt = () => {
@@ -108,7 +78,7 @@
 	}
 	const gotoDetail = (order) => {
 		uni.navigateTo({
-			url: '/subpkg/orderdetail/orderdetail?orderId=' + order.id
+			url: '/subpick/detail/detail?orderId=' + order.id
 		})
 	}
 	onPullDownRefresh(() => {
@@ -246,24 +216,6 @@
 				.title2 {
 					display: flex;
 					justify-content: space-between;
-
-					.titlesub2 {
-						.money {
-							font-weight: 700;
-						}
-					}
-				}
-				.plainTime{
-					color: #fbb957;
-				}
-				.title3{
-					display: flex;
-					align-items: center;
-					progress{
-						flex: 1;
-						display: inline-block;
-						margin-right: 4px;
-					}
 				}
 			}
 		}

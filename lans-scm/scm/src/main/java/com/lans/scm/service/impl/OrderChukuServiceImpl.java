@@ -1,9 +1,11 @@
 package com.lans.scm.service.impl;
 
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lans.scm.bean.*;
 import com.lans.scm.common.InventoryFlowType;
+import com.lans.scm.common.OrderState;
 import com.lans.scm.common.OrderType;
 import com.lans.scm.service.*;
 import com.lans.scm.mapper.OrderschukuMapper;
@@ -13,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.Date;
 
 /**
 * @author HP
@@ -36,15 +39,17 @@ public class OrderChukuServiceImpl extends ServiceImpl<OrderschukuMapper, OrderC
     UserService userService;
     @Autowired
     DeptService deptService;
+    @Autowired
+    OrderItemService orderItemService;
+    @Autowired
+    OrdersPickService ordersPickService;
+    @Autowired
+    OrderItemPickService orderItemPickService;
 
     @Override
-    public void saveMdPickChuKuOrder(Order order) {
+    public void saveMdPickChuKuOrder(OrdersPick order) {
         User user = userService.getById(order.getUid());
         long mdId = order.getMdId();
-        //完成出库---更新旧的验收单上的状态
-//        order.setShipped(true);
-//        orderService.updateById(order);
-
 
         String code = "CKMDLL" + DateUtils.get_hms() + order.getUid();
         String ps = "门店领料出库";
@@ -58,33 +63,53 @@ public class OrderChukuServiceImpl extends ServiceImpl<OrderschukuMapper, OrderC
         orderChuku.setCount(order.getCount());
         orderChuku.setType(InventoryFlowType.PICK);
         orderChuku.setPs(ps);
-        orderChuku.setPlainTime(order.getPlainTime());
         save(orderChuku);
 
         //查询门店的仓库
         //使用此时服务器上的仓库数据---门店肯定有一个仓库了
         Inventory inventory = inventoryService.getOne(new LambdaQueryWrapper<Inventory>().eq(Inventory::getDeptId, mdId));
-        for (OrderItem item : order.getList_items()) {
-            //出库详单
+        for (OrderItemPick item : order.getList_items()) {
+            //实收量---出库弹窗可修改,未填则默认取申请量
+            String actualCount = StrUtil.isEmptyIfStr(item.getActualCount()) ? item.getOrderCount() : item.getActualCount();
+            item.setActualCount(actualCount);
+            //取仓库当前成本价作为出库成本(领料单不管理价格)
+            InventoryItems inventoryItem = inventoryItemsService.getByGoodsId2(item.getGoodsId(), (int) mdId);
+            if (inventoryItem == null) {
+                throw new RuntimeException("仓库中没有找到:" + item.getGoodsName() + ",无法出库");
+            }
+            //出库详单---orderItemId 指向 order_item_pick.id
             OrderItemChuku itemChuku = new OrderItemChuku();
             itemChuku.setOrderId(orderChuku.getId());
             itemChuku.setOrderItemId(item.getId());
             itemChuku.setGoodsId(item.getGoodsId());
             itemChuku.setGoodsName(item.getGoodsName());
             itemChuku.setGoodsSpec(item.getGoodsSpec());
-            itemChuku.setGoodsUnit(item.getUnitWeight());
-            itemChuku.setGoodsPrice(item.getActualPrice());
-            itemChuku.setCount(item.getActualCount());
+            itemChuku.setGoodsUnit(item.getUnit());
+            itemChuku.setGoodsPrice(inventoryItem.getCostPrice());
+            itemChuku.setCount(actualCount);
             itemChuku.setPlainCount(item.getOrderCount());
             //仓库
             itemChuku.setInventoryId(inventory.getId());
             itemChuku.setInventoryName(inventory.getInventoryName());
             orderItemChukuService.save(itemChuku);
-            //仓库与流水
-            inventoryItemsService.updateCountByMdPick(mdId, itemChuku);
-
+            //仓库与流水---流水 itemId 指向 order_item_pick.id
+            inventoryItemsService.updateCountByMdPick(mdId, itemChuku, item.getId());
         }
 
+        //更改领料单的状态与关联关系
+        ordersPickService.lambdaUpdate()
+                .set(OrdersPick::getState, OrderState.END)
+                .set(OrdersPick::getOrderChukuId, orderChuku.getId())
+                .eq(OrdersPick::getId, order.getId()).update();
+
+        //回写详单实收量与更新时间
+        for (OrderItemPick item : order.getList_items()) {
+            orderItemPickService.lambdaUpdate()
+                    .eq(OrderItemPick::getId, item.getId())
+                    .set(OrderItemPick::getActualCount, item.getActualCount())
+                    .set(OrderItemPick::getUpdateTime, new Date())
+                    .update();
+        }
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.lans.scm.service;
 import com.lans.scm.bean.Order;
 import com.lans.scm.bean.OrderChuku;
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.lans.scm.bean.OrdersPick;
 import com.lans.scm.bean.OrdersReturn;
 
 /**
@@ -13,7 +14,7 @@ import com.lans.scm.bean.OrdersReturn;
 public interface OrderChukuService extends IService<OrderChuku> {
 
 
-   void saveMdPickChuKuOrder(Order order);
+   void saveMdPickChuKuOrder(OrdersPick order);
    void saveMdTuiHuoChuKuOrder(OrdersReturn order);
    //日配的---自动建立出库单--并有流水
    void saveMdAutoChukuOrder(Order order);

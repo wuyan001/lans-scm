@@ -5,10 +5,14 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lans.scm.bean.*;
 import com.lans.scm.common.GoodsUnitType;
+import com.lans.scm.common.OrderType;
 import com.lans.scm.common.SaleTypes;
 import com.lans.scm.json.OrderUsageCreateGoodsReq;
 import com.lans.scm.json.OrderUsageImportReq;
 import com.lans.scm.json.OrderUsageImportResp;
+import com.lans.scm.json.UsageAnalysisRow;
+import com.lans.scm.json.UsageCheckedAnalysisRow;
+import com.lans.scm.json.UsageDishDetailRow;
 import com.lans.scm.service.*;
 import com.lans.scm.util.LansTools;
 import com.lans.scm.util.PinyinHelperUtils;
@@ -48,6 +52,14 @@ public class OrderUsageController {
     UnitService unitService;
     @Autowired
     GoodstypeService goodstypeService;
+    @Autowired
+    GoodsDaycareService goodsDaycareService;
+    @Autowired
+    OrderItemService orderItemService;
+    @Autowired
+    OrderItemPickService orderItemPickService;
+    @Autowired
+    InventoryFlowService inventoryFlowService;
 
     /**
      * 列表---分页
@@ -285,6 +297,7 @@ public class OrderUsageController {
                 detail.setUnit(getBaseUnitName(leaf_goodsId.intValue()));
                 detail.setBomRatio(ratio.setScale(6, RoundingMode.HALF_UP));
                 detail.setTheoryCount(usage.getSaleCount().multiply(ratio).setScale(2, RoundingMode.HALF_UP));
+                detail.setDaycare(resolveDaycare(leaf_goodsId.intValue(), leaf_goods, mdId));
                 list_detail.add(detail);
             }
             if (!list_detail.isEmpty()) {
@@ -292,6 +305,462 @@ public class OrderUsageController {
             }
         }
         return Result.success(OrderUsageImportResp.success(count));
+    }
+
+    /**
+     * 耗用分析---未盘点前分析
+     * 行来源:销售日期区间内 item_usage_detail 按 goodsId 合并
+     * 采购量(申购量):order_item orderType=YS 的 actualCount 累计
+     * 领用量:daycare=1 时等于采购量,daycare=0 时取 order_item_pick 的 actualCount 累计
+     * 退料量:daycare=0 时取 order_item_pick 的 returnCount 累计,daycare=1 时为 0
+     * 日期对 item_usage.saleDate 与 order_item/order_item_pick.updateTime 生效;按当前登录用户 mdId 隔离
+     */
+    @GetMapping("/uncheckedAnalysis")
+    public Result uncheckedAnalysis(LocalDate startDate, LocalDate endDate, String goodsName) {
+        User user = LansTools.getUser();
+        int enterpriseId = LansTools.getEnterPriseId();
+        Integer mdId = user == null ? null : user.getMdId();
+
+        //1.销售耗用主表---企业+门店+销售日期
+        LambdaQueryWrapper<ItemUsage> wrapper = new LambdaQueryWrapper<ItemUsage>()
+                .eq(ItemUsage::getEnterpriseId, enterpriseId);
+        if (mdId != null) {
+            wrapper.eq(ItemUsage::getMdId, mdId);
+        }
+        if (startDate != null && endDate != null) {
+            wrapper.between(ItemUsage::getSaleDate, java.sql.Date.valueOf(startDate), java.sql.Date.valueOf(endDate));
+        }
+        List<ItemUsage> list_usage = itemUsageService.list(wrapper);
+        if (list_usage.isEmpty()) {
+            return Result.success(new ArrayList<>());
+        }
+        List<Long> list_usageIds = list_usage.stream().map(ItemUsage::getId).toList();
+
+        //2.理论耗用明细---按货品名称过滤后按 goodsId 合并
+        LambdaQueryWrapper<ItemUsageDetail> detailWrapper = new LambdaQueryWrapper<ItemUsageDetail>()
+                .in(ItemUsageDetail::getUsageId, list_usageIds);
+        if (!StrUtil.isEmptyIfStr(goodsName)) {
+            detailWrapper.like(ItemUsageDetail::getGoodsName, goodsName.trim());
+        }
+        List<ItemUsageDetail> list_detail = itemUsageDetailService.list(detailWrapper);
+        Map<Integer, UsageAnalysisRow> map_row = new LinkedHashMap<>();
+        for (ItemUsageDetail detail : list_detail) {
+            if (detail.getGoodsId() == null) {
+                continue;
+            }
+            UsageAnalysisRow row = map_row.computeIfAbsent(detail.getGoodsId(), goodsId -> {
+                UsageAnalysisRow item = new UsageAnalysisRow();
+                item.setGoodsId(goodsId);
+                item.setGoodsName(detail.getGoodsName());
+                item.setUnit(detail.getUnit());
+                item.setTheoryCount(BigDecimal.ZERO);
+                item.setDaycare(0);
+                return item;
+            });
+            row.setTheoryCount(row.getTheoryCount().add(defaultZero(detail.getTheoryCount())));
+            //同一货品任一明细为日配即按日配处理
+            if (detail.getDaycare() != null && detail.getDaycare() == 1) {
+                row.setDaycare(1);
+            }
+        }
+        if (map_row.isEmpty()) {
+            return Result.success(new ArrayList<>());
+        }
+
+        //3.规格---取 goods.spec
+        List<Integer> list_goodsIds = new ArrayList<>(map_row.keySet());
+        List<Goods> list_goods = goodsService.listByIds(list_goodsIds);
+        Map<Integer, Goods> map_goods = new HashMap<>();
+        if (list_goods != null) {
+            for (Goods goods : list_goods) {
+                map_goods.put(goods.getId(), goods);
+            }
+        }
+
+        //4.采购量/领用量---order_item 申购(YS)与 order_item_pick 领料的 actualCount 累计
+        LambdaQueryWrapper<OrderItem> itemWrapper = new LambdaQueryWrapper<OrderItem>()
+                .eq(OrderItem::getEnterpriseId, enterpriseId)
+                .eq(OrderItem::getOrderType, OrderType.YS)
+                .and(w -> w.isNull(OrderItem::getDeleteStatus).or().eq(OrderItem::getDeleteStatus, 0));
+        if (mdId != null) {
+            itemWrapper.eq(OrderItem::getMdId, mdId);
+        }
+        if (startDate != null && endDate != null) {
+            itemWrapper.between(OrderItem::getUpdateTime,
+                    java.sql.Timestamp.valueOf(startDate.atStartOfDay()),
+                    java.sql.Timestamp.valueOf(endDate.atTime(23, 59, 59)));
+        }
+        List<OrderItem> list_order_items = orderItemService.list(itemWrapper);
+        Map<Integer, BigDecimal> map_purchase = new HashMap<>();
+        for (OrderItem orderItem : list_order_items) {
+            if (orderItem.getGoodsId() == null) {
+                continue;
+            }
+            if (!map_row.containsKey(orderItem.getGoodsId())) {
+                continue;
+            }
+            BigDecimal actual = parseDecimal(orderItem.getActualCount());
+            if (actual == null) {
+                continue;
+            }
+            map_purchase.merge(orderItem.getGoodsId(), actual, BigDecimal::add);
+        }
+
+        //领用量---order_item_pick.actualCount 累计
+        LambdaQueryWrapper<OrderItemPick> pickWrapper = new LambdaQueryWrapper<OrderItemPick>()
+                .eq(OrderItemPick::getEnterpriseId, enterpriseId);
+        if (mdId != null) {
+            pickWrapper.eq(OrderItemPick::getMdId, mdId);
+        }
+        if (startDate != null && endDate != null) {
+            pickWrapper.between(OrderItemPick::getUpdateTime,
+                    java.sql.Timestamp.valueOf(startDate.atStartOfDay()),
+                    java.sql.Timestamp.valueOf(endDate.atTime(23, 59, 59)));
+        }
+        List<OrderItemPick> list_pick_items = orderItemPickService.list(pickWrapper);
+        Map<Integer, BigDecimal> map_pick = new HashMap<>();
+        Map<Integer, BigDecimal> map_return = new HashMap<>();
+        for (OrderItemPick pickItem : list_pick_items) {
+            if (pickItem.getGoodsId() == null) {
+                continue;
+            }
+            if (!map_row.containsKey(pickItem.getGoodsId())) {
+                continue;
+            }
+            BigDecimal actual = parseDecimal(pickItem.getActualCount());
+            if (actual != null) {
+                map_pick.merge(pickItem.getGoodsId(), actual, BigDecimal::add);
+            }
+            BigDecimal returned = parseDecimal(pickItem.getReturnCount());
+            if (returned != null) {
+                map_return.merge(pickItem.getGoodsId(), returned, BigDecimal::add);
+            }
+        }
+
+        //5.汇总计算
+        List<UsageAnalysisRow> list_result = new ArrayList<>();
+        for (UsageAnalysisRow row : map_row.values()) {
+            Goods goods = map_goods.get(row.getGoodsId());
+            row.setSpec(goods == null || goods.getSpec() == null ? "" : goods.getSpec());
+            BigDecimal theory = row.getTheoryCount().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal purchase = defaultZero(map_purchase.get(row.getGoodsId())).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal pick = defaultZero(map_pick.get(row.getGoodsId())).setScale(2, RoundingMode.HALF_UP);
+            //daycare=1 领用量默认等于采购量,否则取领料单累计
+            boolean isDaycare = row.getDaycare() != null && row.getDaycare() == 1;
+            BigDecimal consume = isDaycare ? purchase : pick;
+            //退料量---取领料单 returnCount 累计,日配不按领料单口径扣减
+            BigDecimal returnCount = isDaycare
+                    ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                    : defaultZero(map_return.get(row.getGoodsId())).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal actualCount = consume.subtract(returnCount).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal deviation = actualCount.subtract(theory).setScale(2, RoundingMode.HALF_UP);
+            row.setTheoryCount(theory);
+            row.setPurchaseCount(purchase);
+            row.setPickCount(consume);
+            row.setReturnCount(returnCount);
+            row.setActualCount(actualCount);
+            row.setDeviationCount(deviation);
+            list_result.add(row);
+        }
+        //默认按偏差量从高到低,偏差量相同按货品id升序兜底
+        list_result.sort(Comparator.comparing(UsageAnalysisRow::getDeviationCount)
+                .reversed()
+                .thenComparing(UsageAnalysisRow::getGoodsId));
+        return Result.success(list_result);
+    }
+
+    /**
+     * 耗用分析---菜品详情(某个货品对应的菜品、销售数与理论消耗数)
+     * 条件同未盘点前分析:企业 + 当前登录用户 mdId + 销售日期区间
+     * 同一菜品在区间内多天出现时按菜品合并累加
+     */
+    @GetMapping("/goodsDishDetail")
+    public Result goodsDishDetail(Integer goodsId, LocalDate startDate, LocalDate endDate) {
+        if (goodsId == null) {
+            return Result.error("goodsId不能为空");
+        }
+        User user = LansTools.getUser();
+        int enterpriseId = LansTools.getEnterPriseId();
+        Integer mdId = user == null ? null : user.getMdId();
+
+        //1.销售耗用主表---企业+门店+销售日期
+        LambdaQueryWrapper<ItemUsage> wrapper = new LambdaQueryWrapper<ItemUsage>()
+                .eq(ItemUsage::getEnterpriseId, enterpriseId);
+        if (mdId != null) {
+            wrapper.eq(ItemUsage::getMdId, mdId);
+        }
+        if (startDate != null && endDate != null) {
+            wrapper.between(ItemUsage::getSaleDate, java.sql.Date.valueOf(startDate), java.sql.Date.valueOf(endDate));
+        }
+        List<ItemUsage> list_usage = itemUsageService.list(wrapper);
+        if (list_usage.isEmpty()) {
+            return Result.success(new ArrayList<>());
+        }
+        Map<Long, ItemUsage> map_usage = new HashMap<>();
+        for (ItemUsage usage : list_usage) {
+            map_usage.put(usage.getId(), usage);
+        }
+
+        //2.当前货品的理论耗用明细
+        List<ItemUsageDetail> list_detail = itemUsageDetailService.lambdaQuery()
+                .in(ItemUsageDetail::getUsageId, map_usage.keySet())
+                .eq(ItemUsageDetail::getGoodsId, goodsId)
+                .list();
+
+        //3.按菜品合并---优先按菜品 goodsId,为空时按菜品名称
+        Map<String, UsageDishDetailRow> map_row = new LinkedHashMap<>();
+        for (ItemUsageDetail detail : list_detail) {
+            ItemUsage usage = map_usage.get(detail.getUsageId());
+            if (usage == null) {
+                continue;
+            }
+            String key = usage.getGoodsId() != null
+                    ? "id:" + usage.getGoodsId()
+                    : "name:" + usage.getGoodsName();
+            UsageDishDetailRow row = map_row.computeIfAbsent(key, k -> {
+                UsageDishDetailRow item = new UsageDishDetailRow();
+                item.setDishGoodsId(usage.getGoodsId());
+                item.setDishGoodsName(usage.getGoodsName());
+                item.setSaleCount(BigDecimal.ZERO);
+                item.setTheoryCount(BigDecimal.ZERO);
+                return item;
+            });
+            row.setSaleCount(row.getSaleCount().add(defaultZero(usage.getSaleCount())));
+            row.setTheoryCount(row.getTheoryCount().add(defaultZero(detail.getTheoryCount())));
+        }
+
+        //4.保留两位小数,按理论消耗数降序
+        List<UsageDishDetailRow> list_result = new ArrayList<>(map_row.values());
+        for (UsageDishDetailRow row : list_result) {
+            row.setSaleCount(row.getSaleCount().setScale(2, RoundingMode.HALF_UP));
+            row.setTheoryCount(row.getTheoryCount().setScale(2, RoundingMode.HALF_UP));
+        }
+        list_result.sort(Comparator.comparing(UsageDishDetailRow::getTheoryCount).reversed());
+        return Result.success(list_result);
+    }
+
+    /**
+     * 耗用分析---盘点后分析
+     * 行来源:销售日期区间内 item_usage_detail 按 goodsId 合并
+     * 期初/期末:取 inventory_flow 中不晚于目标日期(开始日/结束日 23:59:59)的最近一条流水的 afterStoreCount 与日期
+     * 采购量:order_item orderType=OrderType.YS 的 actualCount 累计
+     * 实际消耗量 = 期初 + 采购量 - 期末;偏差量 = 实际消耗量 - 理论消耗量
+     */
+    @GetMapping("/checkedAnalysis")
+    public Result checkedAnalysis(LocalDate startDate, LocalDate endDate, String goodsName) {
+        User user = LansTools.getUser();
+        int enterpriseId = LansTools.getEnterPriseId();
+        Integer mdId = user == null ? null : user.getMdId();
+
+        //1.销售耗用主表---企业+门店+销售日期
+        LambdaQueryWrapper<ItemUsage> wrapper = new LambdaQueryWrapper<ItemUsage>()
+                .eq(ItemUsage::getEnterpriseId, enterpriseId);
+        if (mdId != null) {
+            wrapper.eq(ItemUsage::getMdId, mdId);
+        }
+        if (startDate != null && endDate != null) {
+            wrapper.between(ItemUsage::getSaleDate, java.sql.Date.valueOf(startDate), java.sql.Date.valueOf(endDate));
+        }
+        List<ItemUsage> list_usage = itemUsageService.list(wrapper);
+        if (list_usage.isEmpty()) {
+            return Result.success(new ArrayList<>());
+        }
+        List<Long> list_usageIds = list_usage.stream().map(ItemUsage::getId).toList();
+
+        //2.理论耗用明细---按货品名称过滤后按 goodsId 合并
+        LambdaQueryWrapper<ItemUsageDetail> detailWrapper = new LambdaQueryWrapper<ItemUsageDetail>()
+                .in(ItemUsageDetail::getUsageId, list_usageIds);
+        if (!StrUtil.isEmptyIfStr(goodsName)) {
+            detailWrapper.like(ItemUsageDetail::getGoodsName, goodsName.trim());
+        }
+        List<ItemUsageDetail> list_detail = itemUsageDetailService.list(detailWrapper);
+        Map<Integer, UsageCheckedAnalysisRow> map_row = new LinkedHashMap<>();
+        for (ItemUsageDetail detail : list_detail) {
+            if (detail.getGoodsId() == null) {
+                continue;
+            }
+            UsageCheckedAnalysisRow row = map_row.computeIfAbsent(detail.getGoodsId(), goodsId -> {
+                UsageCheckedAnalysisRow item = new UsageCheckedAnalysisRow();
+                item.setGoodsId(goodsId);
+                item.setGoodsName(detail.getGoodsName());
+                item.setUnit(detail.getUnit());
+                item.setTheoryCount(BigDecimal.ZERO);
+                item.setOpeningCount(BigDecimal.ZERO);
+                item.setClosingCount(BigDecimal.ZERO);
+                item.setOpeningDate("");
+                item.setClosingDate("");
+                return item;
+            });
+            row.setTheoryCount(row.getTheoryCount().add(defaultZero(detail.getTheoryCount())));
+        }
+        if (map_row.isEmpty()) {
+            return Result.success(new ArrayList<>());
+        }
+
+        //3.规格---取 goods.spec
+        List<Integer> list_goodsIds = new ArrayList<>(map_row.keySet());
+        List<Goods> list_goods = goodsService.listByIds(list_goodsIds);
+        Map<Integer, Goods> map_goods = new HashMap<>();
+        if (list_goods != null) {
+            for (Goods goods : list_goods) {
+                map_goods.put(goods.getId(), goods);
+            }
+        }
+
+        //4.采购量---order_item 申购(YS)的 actualCount 累计
+        LambdaQueryWrapper<OrderItem> itemWrapper = new LambdaQueryWrapper<OrderItem>()
+                .eq(OrderItem::getEnterpriseId, enterpriseId)
+                .eq(OrderItem::getOrderType, OrderType.YS)
+                .and(w -> w.isNull(OrderItem::getDeleteStatus).or().eq(OrderItem::getDeleteStatus, 0));
+        if (mdId != null) {
+            itemWrapper.eq(OrderItem::getMdId, mdId);
+        }
+        if (startDate != null && endDate != null) {
+            itemWrapper.between(OrderItem::getUpdateTime,
+                    java.sql.Timestamp.valueOf(startDate.atStartOfDay()),
+                    java.sql.Timestamp.valueOf(endDate.atTime(23, 59, 59)));
+        }
+        List<OrderItem> list_order_items = orderItemService.list(itemWrapper);
+        Map<Integer, BigDecimal> map_purchase = new HashMap<>();
+        for (OrderItem orderItem : list_order_items) {
+            if (orderItem.getGoodsId() == null) {
+                continue;
+            }
+            if (!map_row.containsKey(orderItem.getGoodsId())) {
+                continue;
+            }
+            BigDecimal actual = parseDecimal(orderItem.getActualCount());
+            if (actual == null) {
+                continue;
+            }
+            map_purchase.merge(orderItem.getGoodsId(), actual, BigDecimal::add);
+        }
+
+        //5.期初/期末---取不晚于目标日期的最近一条库存流水
+        if (endDate != null && !list_goodsIds.isEmpty()) {
+            LambdaQueryWrapper<InventoryFlow> flowWrapper = new LambdaQueryWrapper<InventoryFlow>()
+                    .eq(InventoryFlow::getEnterpriseId, enterpriseId)
+                    .in(InventoryFlow::getGoodsId, list_goodsIds.stream().map(Long::valueOf).toList())
+                    .le(InventoryFlow::getCreateTime, java.sql.Timestamp.valueOf(endDate.atTime(23, 59, 59)))
+                    .orderByDesc(InventoryFlow::getCreateTime)
+                    .orderByDesc(InventoryFlow::getId);
+            if (mdId != null) {
+                flowWrapper.eq(InventoryFlow::getDeptId, mdId.longValue());
+            }
+            List<InventoryFlow> list_flow = inventoryFlowService.list(flowWrapper);
+            java.sql.Timestamp startTime = startDate == null ? null
+                    : java.sql.Timestamp.valueOf(startDate.atTime(23, 59, 59));
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
+            Set<Integer> set_closing = new HashSet<>();
+            Set<Integer> set_opening = new HashSet<>();
+            for (InventoryFlow flow : list_flow) {
+                if (flow.getGoodsId() == null || flow.getCreateTime() == null) {
+                    continue;
+                }
+                int goodsId = flow.getGoodsId().intValue();
+                UsageCheckedAnalysisRow row = map_row.get(goodsId);
+                if (row == null) {
+                    continue;
+                }
+                if (!set_closing.contains(goodsId)) {
+                    set_closing.add(goodsId);
+                    row.setClosingCount(defaultZero(parseDecimal(flow.getAfterStoreCount())));
+                    row.setClosingDate(sdf.format(flow.getCreateTime()));
+                }
+                if (startTime != null && !set_opening.contains(goodsId)
+                        && !flow.getCreateTime().after(startTime)) {
+                    set_opening.add(goodsId);
+                    row.setOpeningCount(defaultZero(parseDecimal(flow.getAfterStoreCount())));
+                    row.setOpeningDate(sdf.format(flow.getCreateTime()));
+                }
+            }
+        }
+
+        //6.汇总计算
+        List<UsageCheckedAnalysisRow> list_result = new ArrayList<>();
+        for (UsageCheckedAnalysisRow row : map_row.values()) {
+            Goods goods = map_goods.get(row.getGoodsId());
+            row.setSpec(goods == null || goods.getSpec() == null ? "" : goods.getSpec());
+            BigDecimal theory = row.getTheoryCount().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal purchase = defaultZero(map_purchase.get(row.getGoodsId())).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal opening = defaultZero(row.getOpeningCount()).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal closing = defaultZero(row.getClosingCount()).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal actualCount = opening.add(purchase).subtract(closing).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal deviation = actualCount.subtract(theory).setScale(2, RoundingMode.HALF_UP);
+            row.setOpeningCount(opening);
+            row.setClosingCount(closing);
+            row.setPurchaseCount(purchase);
+            row.setTheoryCount(theory);
+            row.setActualCount(actualCount);
+            row.setDeviationCount(deviation);
+            list_result.add(row);
+        }
+        //默认按偏差量从高到低,偏差量相同按货品id升序兜底
+        list_result.sort(Comparator.comparing(UsageCheckedAnalysisRow::getDeviationCount)
+                .reversed()
+                .thenComparing(UsageCheckedAnalysisRow::getGoodsId));
+        return Result.success(list_result);
+    }
+
+    /**
+     * 耗用分析---流水详情(某货品在所选日期区间内、当前登录用户 mdId 对应仓库的库存流水)
+     */
+    @GetMapping("/goodsFlowDetail")
+    public Result goodsFlowDetail(Integer goodsId, LocalDate startDate, LocalDate endDate) {
+        if (goodsId == null) {
+            return Result.error("goodsId不能为空");
+        }
+        User user = LansTools.getUser();
+        int enterpriseId = LansTools.getEnterPriseId();
+        Integer mdId = user == null ? null : user.getMdId();
+
+        LambdaQueryWrapper<InventoryFlow> flowWrapper = new LambdaQueryWrapper<InventoryFlow>()
+                .eq(InventoryFlow::getEnterpriseId, enterpriseId)
+                .eq(InventoryFlow::getGoodsId, goodsId.longValue());
+        if (mdId != null) {
+            flowWrapper.eq(InventoryFlow::getDeptId, mdId.longValue());
+        }
+        if (startDate != null) {
+            flowWrapper.ge(InventoryFlow::getCreateTime,
+                    java.sql.Timestamp.valueOf(startDate.atStartOfDay()));
+        }
+        if (endDate != null) {
+            flowWrapper.le(InventoryFlow::getCreateTime,
+                    java.sql.Timestamp.valueOf(endDate.atTime(23, 59, 59)));
+        }
+        flowWrapper.orderByAsc(InventoryFlow::getCreateTime).orderByAsc(InventoryFlow::getId);
+        return Result.success(inventoryFlowService.list(flowWrapper));
+    }
+
+    /**
+     * 解析 order_item.actualCount(varchar)---空或非数字返回 null,不计入合计
+     */
+    private BigDecimal parseDecimal(String value) {
+        if (StrUtil.isEmptyIfStr(value)) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 计算货品是否日配---优先取 goods_daycare(门店,deptId=当前登录mdId),查不到回退 goods.daycare
+     */
+    private Integer resolveDaycare(Integer goodsId, Goods goods, Integer mdId) {
+        if (goodsId != null && mdId != null) {
+            GoodsDaycare goodsDaycare = goodsDaycareService.lambdaQuery()
+                    .eq(GoodsDaycare::getGoodsId, goodsId)
+                    .eq(GoodsDaycare::getDeptId, mdId)
+                    .last("limit 1")
+                    .one();
+            if (goodsDaycare != null) {
+                return goodsDaycare.isDaycare() ? 1 : 0;
+            }
+        }
+        return goods != null && goods.isDaycare() ? 1 : 0;
     }
 
     /**

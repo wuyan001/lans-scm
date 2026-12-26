@@ -63,6 +63,21 @@ public class FlowDetail {
     private LendOrderItem lendItem;
 
     /**
+     * 领料出库对应的领料单
+     */
+    private OrdersPick pickOrder;
+
+    /**
+     * 领料出库对应的领料详单
+     */
+    private OrderItemPick pickItem;
+
+    /**
+     * 领料退料入库对应的退料记录
+     */
+    private OrderItemPickReturn pickReturn;
+
+    /**
      * 换货退回入库/换货出库对应的换货单
      */
     private OrdersExchange exchangeOrder;

@@ -60,6 +60,12 @@ public class ItemUsageDetail implements Serializable {
     @TableField(value = "theoryCount")
     private BigDecimal theoryCount;
 
+    /**
+     * 是否日配 1是 0否
+     */
+    @TableField(value = "daycare")
+    private Integer daycare;
+
     @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
     @TableField(value = "createTime", fill = FieldFill.INSERT)

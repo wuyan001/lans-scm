@@ -455,13 +455,16 @@ const submitImport = async () => {
     importingText.value = "";
   }
 };
+// 初始为 0，即默认折叠
+const leftPanelSize = ref("55%");
+const rightPanelSize = ref(0);
 </script>
 
 <template>
   <div>
     <div class="usage-split">
       <el-splitter class="usage-splitter">
-        <el-splitter-panel size="55%">
+        <el-splitter-panel size="55%" min="55%">
           <div class="usage-left">
             <PureTableBar title="" :columns="columns" @refresh="onSearch">
               <template #buttons>
@@ -519,7 +522,7 @@ const submitImport = async () => {
             </PureTableBar>
           </div>
         </el-splitter-panel>
-        <el-splitter-panel size="45%">
+        <el-splitter-panel size="0%">
           <div class="usage-detail">
             <div class="usage-detail-header">
               <span class="usage-detail-title">理论耗用明细</span>

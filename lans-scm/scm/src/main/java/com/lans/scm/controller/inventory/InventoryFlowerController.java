@@ -61,6 +61,14 @@ public class InventoryFlowerController {
     private OrdersExchangeService ordersExchangeService;
     @Autowired
     private OrderItemExchangeService orderItemExchangeService;
+    @Autowired
+    private OrdersPickService ordersPickService;
+    @Autowired
+    private OrderItemPickService orderItemPickService;
+    @Autowired
+    private OrderItemPickReturnService orderItemPickReturnService;
+    @Autowired
+    private OrderItemChukuService orderItemChukuService;
 
 
     @GetMapping("/listGoodsFlower_pszx")
@@ -302,6 +310,41 @@ public class InventoryFlowerController {
                 detail.setExchangeItem(exchangeItem);
                 if (exchangeOrder != null) {
                     detail.setSaleOrder(ordersSaleService.getById(exchangeOrder.getOrderSaleId()));
+                }
+            }
+        }else if (type == InventoryFlowType.PICK) { //领料出库
+            //itemId对应领料详单的id；历史流水itemId指向order_item_chuku.id,需要反查
+            OrderItemPick pickItem = null;
+            if (flow.getItemId() != null) {
+                OrderItemPick candidate = orderItemPickService.getById(flow.getItemId());
+                if (candidate != null && (flow.getGoodsId() == null || candidate.getGoodsId() == null
+                        || flow.getGoodsId().intValue() == candidate.getGoodsId())) {
+                    pickItem = candidate;
+                }
+            }
+            if (pickItem == null && flow.getItemId() != null) {
+                OrderItemChuku chukuItem = orderItemChukuService.getById(flow.getItemId());
+                if (chukuItem != null && chukuItem.getOrderItemId() != null) {
+                    pickItem = orderItemPickService.getById(chukuItem.getOrderItemId());
+                }
+            }
+            if (pickItem != null) {
+                OrdersPick pickOrder = ordersPickService.getById(pickItem.getOrderId());
+                detail.setPickOrder(pickOrder);
+                detail.setPickItem(pickItem);
+            }
+        }else if (type == InventoryFlowType.PICKRETURN) { //领料退料入库
+            //itemId对应退料记录的id---退料记录->领料详单->领料单
+            OrderItemPickReturn pickReturn = orderItemPickReturnService.getById(flow.getItemId());
+            if (pickReturn != null) {
+                detail.setPickReturn(pickReturn);
+                if (pickReturn.getOrderItemId() != null) {
+                    OrderItemPick pickItem = orderItemPickService.getById(pickReturn.getOrderItemId());
+                    detail.setPickItem(pickItem);
+                }
+                if (pickReturn.getOrderId() != null) {
+                    OrdersPick pickOrder = ordersPickService.getById(pickReturn.getOrderId());
+                    detail.setPickOrder(pickOrder);
                 }
             }
         }else if (type == InventoryFlowType.LENDCHUKU || type == InventoryFlowType.LENDRUKU) { //借出出库/借出归还入库

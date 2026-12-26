@@ -151,6 +151,27 @@ interface FlowDetail {
     inventoryId?: number;
     inventoryName?: string;
   } | null;
+  /** 领料出库对应的领料单 */
+  pickOrder?: {
+    code?: string;
+    deptName?: string;
+    createTime?: string;
+    count?: number | string;
+  } | null;
+  /** 领料出库对应的领料详单 */
+  pickItem?: {
+    goodsName?: string;
+    goodsSpec?: string;
+    unit?: string;
+    orderCount?: number | string;
+    actualCount?: number | string;
+  } | null;
+  /** 领料退料入库对应的退料记录 */
+  pickReturn?: {
+    count?: number | string;
+    ps?: string;
+    createTime?: string;
+  } | null;
   /** 换货退回入库/换货出库对应的换货单 */
   exchangeOrder?: {
     code?: string;
@@ -598,6 +619,37 @@ const onDetailClosed = () => {
               <el-table-column prop="serialCode" label="序列号" min-width="120" show-overflow-tooltip />
             </el-table>
           </div>
+        </div>
+
+        <div v-else-if="currFlowType == InventoryFlowType.PICK && detail">
+          <el-descriptions :column="1" border size="small" class="flow-detail__aligned">
+            <el-descriptions-item label="领料部门">{{ showValue(detail.pickOrder?.deptName) }}</el-descriptions-item>
+            <el-descriptions-item label="领料单号">{{ showValue(detail.pickOrder?.code) }}</el-descriptions-item>
+          </el-descriptions>
+          <el-descriptions :column="2" border size="small" class="flow-detail__aligned flow-detail__even">
+            <el-descriptions-item label="创建时间">{{ showValue(detail.pickOrder?.createTime) }}</el-descriptions-item>
+            <el-descriptions-item label="本次领料量">{{ showValue(currRow.count) }}</el-descriptions-item>
+            <el-descriptions-item label="货品名称">{{ showValue(detail.pickItem?.goodsName) }}</el-descriptions-item>
+            <el-descriptions-item label="规格">{{ showValue(detail.pickItem?.goodsSpec) }}</el-descriptions-item>
+            <el-descriptions-item label="申请数量">{{ showValue(detail.pickItem?.orderCount) }}</el-descriptions-item>
+            <el-descriptions-item label="实收数量">{{ showValue(detail.pickItem?.actualCount) }}</el-descriptions-item>
+          </el-descriptions>
+        </div>
+
+        <div v-else-if="currFlowType == InventoryFlowType.PICKRETURN && detail">
+          <el-descriptions :column="1" border size="small" class="flow-detail__aligned">
+            <el-descriptions-item label="领料部门">{{ showValue(detail.pickOrder?.deptName) }}</el-descriptions-item>
+            <el-descriptions-item label="领料单号">{{ showValue(detail.pickOrder?.code) }}</el-descriptions-item>
+          </el-descriptions>
+          <el-descriptions :column="2" border size="small" class="flow-detail__aligned flow-detail__even">
+            <el-descriptions-item label="退料时间">{{ showValue(detail.pickReturn?.createTime) }}</el-descriptions-item>
+            <el-descriptions-item label="本次退料量">{{ showValue(currRow.count) }}</el-descriptions-item>
+            <el-descriptions-item label="备注">{{ showValue(detail.pickReturn?.ps) }}</el-descriptions-item>
+            <el-descriptions-item label="货品名称">{{ showValue(detail.pickItem?.goodsName) }}</el-descriptions-item>
+            <el-descriptions-item label="规格">{{ showValue(detail.pickItem?.goodsSpec) }}</el-descriptions-item>
+            <el-descriptions-item label="申请数量">{{ showValue(detail.pickItem?.orderCount) }}</el-descriptions-item>
+            <el-descriptions-item label="实收数量">{{ showValue(detail.pickItem?.actualCount) }}</el-descriptions-item>
+          </el-descriptions>
         </div>
 
         <el-empty v-else description="暂无详情" :image-size="60" />

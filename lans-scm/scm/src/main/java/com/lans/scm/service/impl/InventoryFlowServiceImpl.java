@@ -191,7 +191,7 @@ public class InventoryFlowServiceImpl extends ServiceImpl<InventoryFlowMapper, I
     }
 
     @Override
-    public boolean saveByPickChuKuItem(OrderItemChuku item, InventoryItems inventoryItem) {
+    public boolean saveByPickChuKuItem(OrderItemChuku item, Long itemId, InventoryItems inventoryItem) {
         InventoryFlow flow = new InventoryFlow();
         flow.setGoodsId(Long.valueOf(item.getGoodsId()));
         flow.setGoodsName(item.getGoodsName());
@@ -203,13 +203,13 @@ public class InventoryFlowServiceImpl extends ServiceImpl<InventoryFlowMapper, I
         flow.setCount(item.getCount());
         flow.setBeforeStoreCount(inventoryItem.getBeforeSoreCount());
         flow.setAfterStoreCount(inventoryItem.getCount());
-        //价格
+        //价格---领料单不管理价格,取仓库成本价
         flow.setBeforeCostPrice(inventoryItem.getBeforeCostPrice());
         flow.setAfterCostPrice(inventoryItem.getCostPrice());
-        flow.setPrice(item.getGoodsPrice());
-        //其他
+        flow.setPrice(inventoryItem.getCostPrice());
+        //其他---itemId指向 order_item_pick.id
         flow.setType(InventoryFlowType.PICK);
-        flow.setItemId(item.getId());
+        flow.setItemId(itemId);
         flow.setInventoryId(inventoryItem.getInventoryId());
         flow.setInventoryItemId(inventoryItem.getId());
         flow.setDeptId(inventoryItem.getDeptId());
@@ -223,6 +223,45 @@ public class InventoryFlowServiceImpl extends ServiceImpl<InventoryFlowMapper, I
         return save(flow);
 
 
+    }
+
+    @Override
+    public boolean saveByPickReturnItem(OrderItemPickReturn itemReturn, OrdersPick pickOrder, InventoryItems inventoryItem) {
+        InventoryFlow flow = new InventoryFlow();
+        flow.setGoodsId(itemReturn.getGoodsId() == null ? null : Long.valueOf(itemReturn.getGoodsId()));
+        flow.setGoodsName(itemReturn.getGoodsName());
+        flow.setGoodsSpec(itemReturn.getGoodsSpec());
+        flow.setGoodsUnit(itemReturn.getUnit()); //单位
+        flow.setDaycare(inventoryItem.isDaycare());
+
+        //数量
+        flow.setCount(itemReturn.getCount());
+        flow.setBeforeStoreCount(inventoryItem.getBeforeSoreCount());
+        flow.setAfterStoreCount(inventoryItem.getCount());
+        //价格---退料入库,成本价保持不变
+        String costPrice = inventoryItem.getCostPrice();
+        flow.setBeforeCostPrice(costPrice);
+        flow.setAfterCostPrice(costPrice);
+        flow.setPrice(costPrice);
+        //其他---itemId指向 order_item_pick_return.id
+        flow.setType(InventoryFlowType.PICKRETURN);
+        flow.setTriggerSource(pickOrder == null ? null : pickOrder.getDeptName());
+        flow.setTriggerOrderCode(pickOrder == null ? null : pickOrder.getCode());
+        flow.setItemId(itemReturn.getId());
+        flow.setInventoryId(inventoryItem.getInventoryId());
+        flow.setInventoryItemId(inventoryItem.getId());
+        flow.setDeptId(inventoryItem.getDeptId());
+
+        //货品类别
+        Goods goods = goodsMapper.getById(inventoryItem.getGoodsId());
+        if (goods != null) {
+            flow.setGoodsTypeId(goods.getGoodsTypeId());
+            flow.setGoodsCode(goods.getCode());
+            flow.setEnterpriseId(goods.getEnterpriseId());
+        } else if (itemReturn.getEnterpriseId() != null) {
+            flow.setEnterpriseId(itemReturn.getEnterpriseId());
+        }
+        return save(flow);
     }
 
     @Override

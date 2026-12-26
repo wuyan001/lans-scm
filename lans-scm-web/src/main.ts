@@ -21,6 +21,9 @@ import "element-plus/dist/index.css";
 // 导入字体图标
 import "./assets/iconfont/iconfont.js";
 import "./assets/iconfont/iconfont.css";
+
+import "./assets/iconfont2/iconfont.js";
+import "./assets/iconfont2/iconfont.css";
 const app = createApp(App);
 
 // 自定义指令

@@ -395,6 +395,13 @@
 					"style": {
 						"navigationBarTitleText": ""
 					}
+				},
+				{
+					"path": "detail/detail",
+					"style": {
+						"navigationBarTitleText": "领料单详情",
+						"enablePullDownRefresh": false
+					}
 				}
 
 			]
