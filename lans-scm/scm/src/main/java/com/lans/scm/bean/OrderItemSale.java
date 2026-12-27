@@ -94,6 +94,12 @@ public class OrderItemSale {
     @TableField(value = "outInvTotalCount")
     private BigDecimal outInvTotalCount = BigDecimal.ZERO;
 
+    /**
+     * 退货数量---累计已退货数量
+     */
+    @TableField(value = "returnCount")
+    private BigDecimal returnCount = BigDecimal.ZERO;
+
 
     /**
      * mrp计算时候的需求量
@@ -356,6 +362,18 @@ public class OrderItemSale {
 
     @TableField(exist = false)
     private List<OrderItemSale> list_children;
+
+    /**
+     * 本次可退货数量 = 累计出库量 - 累计已退货数量
+     */
+    @TableField(exist = false)
+    private BigDecimal returnableCount = BigDecimal.ZERO;
+
+    /**
+     * 本次可退货的序列号
+     */
+    @TableField(exist = false)
+    private List<TaskSerialProduct> list_returnable_serials;
 
 
 

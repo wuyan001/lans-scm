@@ -24,12 +24,14 @@ export function useSupplierShop() {
   });
 
   const onSearch = async () => {
+    if (Number.isNaN(supplierId)) return;
     loading.value = true;
     const { data } = await getList("/supplierShops/list", { supplierId });
-    list_data_bd.value = data.filter(dept => dept.belong_supplier);
-    list_data_all.value = data;
+    list_data_bd.value = (data ?? []).filter(dept => dept.belong_supplier);
+    list_data_all.value = data ?? [];
     nextTick(() => {
-      const { toggleRowSelection } = tableRef2.value.getTableRef();
+      const { toggleRowSelection } = tableRef2.value?.getTableRef() ?? {};
+      if (!toggleRowSelection) return;
       list_data_bd.value.forEach(row => {
         toggleRowSelection(row, undefined);
       });

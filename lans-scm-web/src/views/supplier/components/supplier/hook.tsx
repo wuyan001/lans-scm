@@ -27,7 +27,7 @@ export function useSupplier() {
     currentPage: 1,
     background: true,
     align: "center",
-    small: true
+    size: "small"
   });
   const searchObj = reactive({
     supplierName: "",

@@ -267,7 +267,6 @@ const getSummaries = param => {
       :loading="loading"
       row-key="id"
       :pagination="pagination"
-      :paginationSmall="true"
       :header-cell-style="{
         background: '#dcdcdc',
         color: '#000',

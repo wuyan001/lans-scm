@@ -1,20 +1,32 @@
 <script setup lang="tsx">
-import { getType, OrderState } from "@/utils/Common";
 import { ref, onMounted, h } from "vue";
 import { useItemDetail } from "./tabPickDetailHook";
 import { getList, getOne, http_get, http_post, saveOrUpdate } from "@/api/system";
-import { OrderInterface, OrderItemType } from "@/types/database";
+import { OrdersPick, OrderItemPick } from "@/types/database";
 
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import { message } from "@/utils/message";
 import { addDialog } from "@/components/ReDialog/index";
+import { ElMessageBox } from "element-plus";
+import Preinput from "@/components/preinput.vue";
 
 defineOptions({
   name: "TabPickDetail"
 });
 const tableRef = ref();
-const { columns_orderitem, adaptiveConfig, order, loading, list_items } = useItemDetail();
+const {
+  columns_orderitem,
+  adaptiveConfig,
+  order,
+  loading,
+  list_items,
+  onSearch,
+  isShipped,
+  canReturnAny,
+  onReturn,
+  errorMsg
+} = useItemDetail();
 
 //导出excel
 const exportExcel = () => {
@@ -27,10 +39,9 @@ const exportExcel = () => {
     { header: "名称", key: "goodsName", width: 32 },
     { header: "规格", key: "goodsSpec", width: 32 },
     { header: "单位", key: "unit", width: 18 },
-    { header: "单价", key: "goodsPrice", width: 18 },
-    { header: "订货数量", key: "orderCount", width: 18 },
-    { header: "实收价格", key: "actualPrice", width: 18 },
-    { header: "实收数量", key: "actualCount", width: 18 }
+    { header: "申请数量", key: "orderCount", width: 18 },
+    { header: "实收数量", key: "actualCount", width: 18 },
+    { header: "退料数量", key: "returnCount", width: 18 }
   ];
 
   //插入标题
@@ -46,9 +57,14 @@ const exportExcel = () => {
   //   fgColor: {argb: 'FF0000FF'}
   // }
   worksheet.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
-  worksheet.mergeCells(1, 1, 1, 8);
+  worksheet.mergeCells(1, 1, 1, 7);
 
-  worksheet.addRows(order.value.list_items);
+  worksheet.addRows(
+    (order.value.list_items ?? []).map(item => ({
+      ...item,
+      returnCount: item.returnCount ?? "0"
+    }))
+  );
 
   //设置整体样式
   worksheet.eachRow((row, rowNumber) => {
@@ -91,63 +107,35 @@ const exportExcel = () => {
 
   exportloading.value = false;
 };
-const spanStyle = ["border-gray-400", "ml-1  ", "border-b-2 ", "flex-1 ", "pl-4 ", "truncate "];
 const exportloading = ref(false);
+const stocking_loading = ref(false);
 const openDialog = () => {
-  if (!order.value.shipped) {
+  if (!order.value.orderChukuId) {
     order.value.list_items = list_items.value;
 
-    //先判断当前是否已验收了
-    if (order.value.state == OrderState.INIT) {
-      //没有验收
-      addDialog({
-        title: "提示",
-        contentRenderer: () => <span>当前单据未验收,是否以订货量完成出库?</span>,
-        closeCallBack: ({ options, index, args }) => {
-          if (args?.command === "sure") {
-            order.value.list_items.forEach(item => {
-              item.actualCount = item.orderCount * item.ratio;
-              item.actualPrice = item.goodsPrice;
-            });
-            stockout();
-          }
-        }
-      });
-    } else if (order.value.state == OrderState.WEIGHTBACKDJ) {
-      //已验收----实收量就是财务的就是验收的
-      stockout();
-    }
+    ElMessageBox.confirm("确认将当前领料单出库吗？出库后将不能修改实收量、不能删除单据，且才可办理退料。", "提示", {
+      confirmButtonText: "确认出库",
+      cancelButtonText: "取消",
+      draggable: true,
+      type: "warning"
+    })
+      .then(() => {
+        stockout();
+      })
+      .catch(() => {});
   }
 };
 const stockout = () => {
-  //1.校验库存是否够---服务端进行校验
-  //应当服务端,完成状态变更----打印完了,就可以不显示了
-  if (!order.value.shipped) {
-    //没有打印过---才会变更状态
-    loading.value = true;
+  if (!order.value.orderChukuId) {
+    stocking_loading.value = true;
     http_post("/mdview/chuku/saveMdPickChuKuOrder", order.value)
-      .then(res => {
-        if (res.code == 200) {
-          message("出库成功", { type: "success" });
-          order.value.shipped = true;
-        } else {
-          message(res.msg, { type: "error" });
-        }
+      .then(() => {
+        message("出库成功", { type: "success" });
+        onSearch();
       })
       .finally(() => {
-        loading.value = false;
+        stocking_loading.value = false;
       });
-
-    // saveOrUpdate("/mdview/inventory/stockOut_md", order.value).then(res => {
-    //   if (res.code == 200) {
-    //     message("出库成功", {type: "success"})
-    //     order.value.shipped = true
-    //   } else {
-    //     message(res.msg, {type: "error"})
-    //   }
-    // }).finally(() => {
-    //   loading.value = false
-    // })
   }
 };
 
@@ -165,66 +153,51 @@ const preview = (row, index) => {
 </script>
 
 <template>
-  <div>
-    <div v-if="order" class="text-sm">
-      <el-card>
-        <el-row>
-          <el-col :span="5" class="flex items-center">
-            <span>订单类型:</span>
-            <span :class="spanStyle" class="text-red-600">领料单</span>
-          </el-col>
-          <el-col :offset="1" :span="5" class="flex items-center">
-            <span>门&emsp;&emsp;店:</span>
-            <el-tooltip :content="order.deptName">
-              <span :class="spanStyle">{{ order.deptName }}</span>
-            </el-tooltip>
-          </el-col>
-          <el-col :offset="1" :span="5" class="flex items-center">
-            <span>订单数量:</span>
-            <span :class="spanStyle">{{ order.count }}</span>
-          </el-col>
-          <!--          <el-col :offset="1" :span="5" class="flex items-center">-->
-          <!--            <span>金&emsp;额(¥):</span>-->
-          <!--            <span :class="spanStyle" class="text-red-400 border-gray-400">{{-->
-          <!--                order.sum-->
-          <!--              }}</span>-->
-          <!--          </el-col>-->
-        </el-row>
-        <el-row class="mt-4">
-          <el-col :span="5" class="flex items-center">
-            <span>创建人:</span>
-            <span :class="spanStyle">{{ order.createBy }}</span>
-          </el-col>
-          <el-col :offset="1" :span="5" class="flex items-center">
-            <span>创建时间:</span>
-            <span :class="spanStyle">{{ order.createTime }}</span>
-          </el-col>
-          <el-col :span="5" :offset="1" class="flex items-center">
-            <span>订&nbsp;&nbsp;单&nbsp;&nbsp;号:</span>
-            <span :class="spanStyle">{{ order.code }}</span>
-          </el-col>
-        </el-row>
-        <div class="my-4 flex justify-end">
-          <div>
-            <el-button
-              :loading="exportloading"
-              type="primary"
-              size="small"
-              :disabled="order.shipped"
-              @click="openDialog"
-              >出库
-            </el-button>
-            <el-button
-              :loading="exportloading"
-              type="primary"
-              size="small"
-              :disabled="!order.shipped"
-              @click="exportExcel"
-              >导出excel
-            </el-button>
-          </div>
+  <div v-loading="loading && !order" class="min-h-[120px]">
+    <div v-if="order" class="bg-white">
+      <div class="flex items-center justify-between pr-4 pt-[8px]">
+        <div class="pl-5 flex items-center">
+          <span class="h-[14px] w-[4px] bg-blue-500 inline-block mr-[4px]" />
+          <span class="text-blue-500 font-bold">单据信息</span>
         </div>
-      </el-card>
+        <div>
+          <el-tooltip
+            v-if="order.orderChukuId"
+            content="该领料单已全部退料完成，进入可查看退料记录"
+            :disabled="canReturnAny"
+            placement="top">
+            <span class="inline-block">
+              <el-button type="primary" size="small" @click="onReturn">退料</el-button>
+            </span>
+          </el-tooltip>
+          <el-button
+            :loading="exportloading"
+            plain
+            type="primary"
+            size="small"
+            :disabled="!order.orderChukuId"
+            @click="exportExcel"
+            >导出excel
+          </el-button>
+          <el-button v-if="!isShipped" :loading="stocking_loading" type="primary" size="small" @click="openDialog"
+            >出库
+          </el-button>
+        </div>
+      </div>
+      <div class="grid grid-cols-4 text-[13px] ml-[8px] p-4 gap-y-4">
+        <Preinput model-value="领料单" :edited="false" :showIcon="false" title="订单类型:" />
+        <Preinput :model-value="order.deptName" :edited="false" :showIcon="false" title="门店:" />
+        <Preinput :model-value="order.code" :edited="false" :showIcon="false" title="订单编码:" />
+        <Preinput :model-value="order.count" :edited="false" :showIcon="false" title="订单数量:" />
+        <Preinput :model-value="order.createBy" :edited="false" :showIcon="false" title="创建人:" />
+        <Preinput :model-value="order.createTime" :edited="false" :showIcon="false" title="创建时间:" />
+        <Preinput
+          :model-value="order.orderChukuId ? '已出库' : '未出库'"
+          :edited="false"
+          :showIcon="false"
+          title="出库状态:" />
+      </div>
+      <div class="h-[1px] bg-blue-400" />
     </div>
     <pure-table
       v-if="order"
@@ -245,6 +218,13 @@ const preview = (row, index) => {
         </el-button>
       </template>
     </pure-table>
+    <div v-else-if="errorMsg" class="bg-white">
+      <el-result icon="warning" :title="errorMsg">
+        <template #extra>
+          <el-button type="primary" @click="onSearch">重新加载</el-button>
+        </template>
+      </el-result>
+    </div>
     <el-image
       v-if="image_src"
       style="display: none"
@@ -259,7 +239,17 @@ const preview = (row, index) => {
 </template>
 
 <style scoped lang="css">
-:deep(.el-card__body) {
-  padding: 20px 20px 0px 20px;
+:deep(.el-input__wrapper) {
+  box-shadow: none;
+}
+:deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+.icon {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+  fill: currentColor;
+  overflow: hidden;
 }
 </style>

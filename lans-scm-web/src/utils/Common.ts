@@ -1,5 +1,3 @@
-import { ref } from "vue";
-
 export const OrderType = {
   ALL: -1,
   SG: 1,
@@ -94,6 +92,68 @@ export const SupplierType = {
   TEMP: 99
 };
 
+/** 企业所属行业，与后端 com.lans.scm.common.EnterpriseType 保持一致 */
+export const EnterpriseType = {
+  CANYIN: 1, //餐饮业
+  ZHIZAO: 2 //制造业
+};
+export const list_enterprise_types = [
+  {
+    label: "餐饮业",
+    value: EnterpriseType.CANYIN
+  },
+  {
+    label: "制造业",
+    value: EnterpriseType.ZHIZAO
+  }
+];
+export const getEnterpriseType = (type: number) => {
+  if (type == EnterpriseType.CANYIN) {
+    return "餐饮业";
+  } else if (type == EnterpriseType.ZHIZAO) {
+    return "制造业";
+  }
+  return "-";
+};
+
+/** BOM项属性(餐饮)，与后端 com.lans.scm.common.BomItemType 保持一致 */
+export const BomItemType = {
+  MAIN: 1, //主料
+  SUB: 2, //辅料
+  SEASONING: 3, //调料
+  OIL: 4 //油气
+};
+export const list_bom_item_types = [
+  {
+    label: "主料",
+    value: BomItemType.MAIN
+  },
+  {
+    label: "辅料",
+    value: BomItemType.SUB
+  },
+  {
+    label: "调料",
+    value: BomItemType.SEASONING
+  },
+  {
+    label: "油气",
+    value: BomItemType.OIL
+  }
+];
+export const getBomItemType = (type: number) => {
+  if (type == BomItemType.MAIN) {
+    return "主料";
+  } else if (type == BomItemType.SUB) {
+    return "辅料";
+  } else if (type == BomItemType.SEASONING) {
+    return "调料";
+  } else if (type == BomItemType.OIL) {
+    return "油气";
+  }
+  return "-";
+};
+
 export const MaterilialTypes = {
   PROCESSSELF: 1,
   PROCESSOUT: 2,
@@ -111,7 +171,13 @@ export const InventoryFlowType = {
   SALECHUKU: 6,
   PURCHASERUKU: 7,
   SCLLCK: 8,
-  SCRk: 9
+  SCRk: 9,
+  SALETUIHUO: 10,
+  LENDCHUKU: 11,
+  LENDRUKU: 12,
+  EXCHANGEIN: 13,
+  EXCHANGEOUT: 14,
+  PICKRETURN: 15
 };
 export const getInventoryFlowType = (type: number) => {
   if (type == InventoryFlowType.YSRK) {
@@ -132,6 +198,18 @@ export const getInventoryFlowType = (type: number) => {
     return "生产领料出库";
   } else if (type == InventoryFlowType.SCRk) {
     return "生产入库";
+  } else if (type == InventoryFlowType.SALETUIHUO) {
+    return "销售退货";
+  } else if (type == InventoryFlowType.LENDCHUKU) {
+    return "借出出库";
+  } else if (type == InventoryFlowType.LENDRUKU) {
+    return "借出归还入库";
+  } else if (type == InventoryFlowType.EXCHANGEIN) {
+    return "换货退回入库";
+  } else if (type == InventoryFlowType.EXCHANGEOUT) {
+    return "换货出库";
+  } else if (type == InventoryFlowType.PICKRETURN) {
+    return "领料退料入库";
   } else {
     return "未知";
   }
@@ -236,7 +314,7 @@ export const getSaleType = (type: number) => {
   }
 };
 
-export function getType(type: number, state: number = null) {
+export function getType(type: number, _state: number = null) {
   if (type == OrderType.SG) {
     return "档口订货单";
   } else if (type == OrderType.CG) {

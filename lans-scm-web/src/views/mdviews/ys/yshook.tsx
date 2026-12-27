@@ -120,7 +120,7 @@ export function useReceipt() {
     currentPage: 1,
     background: true,
     align: "right",
-    small: true
+    size: "small"
   });
   /** 撑满内容区自适应高度相关配置 */
   const adaptiveConfig: AdaptiveConfig = {

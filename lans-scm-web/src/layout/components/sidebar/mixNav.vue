@@ -57,7 +57,7 @@ watch(
       <el-menu-item
         v-for="route in usePermissionStoreHook().wholeMenus"
         :key="route.path"
-        :index="resolvePath(route) || route.redirect">
+        :index="resolvePath(route) || route.path">
         <template #title>
           <div v-if="toRaw(route.meta.icon)" :class="['sub-menu-icon', route.meta.icon]">
             <component :is="useRenderIcon(route.meta && toRaw(route.meta.icon))" />

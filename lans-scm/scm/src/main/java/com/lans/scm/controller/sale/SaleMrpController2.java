@@ -627,10 +627,10 @@ public class SaleMrpController2 {
 
             order.setCountTotal((long) list_items.size());
 
-            order.setOrderSaleIds(saleId.toString());
+            order.setOrderSaleId(saleId);
             //查询销售订单的单号
             OrdersSale ordersSale = ordersSaleService.getById(saleId);
-            order.setOrderSaleCodes(ordersSale.getCode());
+            order.setOrderSaleCode(ordersSale.getCode());
             order.setMdId(ordersSale.getMdId());
 
 

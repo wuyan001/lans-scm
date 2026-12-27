@@ -53,7 +53,6 @@ public class CgXcxController {
     @RequestMapping("/listIdelReceiptByDate")
     public Result listIdelReceiptByDate(int uid, String plainTime) {
 //        System.out.println("start::"+System.currentTimeMillis());
-        List<OrderPojo> list = new ArrayList<>();
         User user = userService.getById(uid);
         //获取配送中心
         List<OrderItem> list_result_items = new ArrayList<>();
@@ -66,21 +65,9 @@ public class CgXcxController {
                             .like("plainTime", plainTime)
                             .eq("enterpriseId", user.getEnterpriseId())
             );
-//            System.out.println("start11::"+System.currentTimeMillis());
-
-            //可删除
         }
-//        else if (roleService.isRoleByUid(uid, RoleTags.PSZX)) { //配送中心
-//            list_result_items = orderItemService.list(new QueryWrapper<OrderItem>()
-//                    .like("plainTime", plainTime)
-//                    .eq("enterpriseId", user.getEnterpriseId())
-//                    //TODO: 2025-01-06 14:30 此处有点不妥，只要不是门店下的申购单，那么就是配送中心下的--这个逻辑有待改进
-//                    .eq("mdId", 0)
-//                    .eq("state", OrderItemState.INIT) //只获取没有关单的
-//                    .eq("orderType", OrderType.SG));
-//
-//        }
         //5.以供应商进行区分
+        List<OrderPojo> list = new ArrayList<>();
         Map<Integer, List<OrderItem>> map_date_supplierid_items = list_result_items.stream().collect(Collectors.groupingBy(OrderItem::getSupplierId));
         map_date_supplierid_items.forEach((supplierid, list_date_supplier_items) -> {
             Supplier supplier = supplierService.getById(supplierid);
@@ -88,48 +75,17 @@ public class CgXcxController {
             order.setPlainTime(plainTime);
             if (supplier == null) {
                 order.setSupplierName("无供应商");
-//                order.setSupplierId(supplierid);
-//                order.setPszx(false);
                 generateOrder(order, list_date_supplier_items);
                 list.add(order);
-            }
-//            else if (supplier.getType() == SupplierType.PSZX) {
-//                order.setSupplierName(supplier.getSupplierName());
-//                order.setSupplierId(supplierid);
-//                order.setPszx(true);
-//                //如果是配送中心---就有直送和代送----将直送和代送进行区分
-//                List<OrderItem> list_item_exterpurchase = list_date_supplier_items.stream().filter(item -> item.getGoodsSource() == GoodsSourceType.EXTERPURCHASE).toList();
-//                List<OrderItem> list_item_zhisong = list_date_supplier_items.stream().filter(item -> item.getGoodsSource() == GoodsSourceType.WAREHOUSE).toList();
-//                if (!list_item_zhisong.isEmpty()) {
-//                    order.setExterpurchase(false);
-//                    generateOrder(order, list_item_zhisong);
-//                    list.add(order);
-//                }
-//                if (!list_item_exterpurchase.isEmpty()) { //代送不为null
-//                    OrderPojo order2 = new OrderPojo();
-//                    order2.setPlainTime(plainTime);
-//                    order2.setSupplierName(supplier.getSupplierName());
-//                    order2.setSupplierId(supplierid);
-//                    order2.setPszx(true);
-//                    order2.setExterpurchase(true);
-//                    generateOrder(order2, list_item_exterpurchase);
-//                    list.add(order2);
-//                }
-//            }
-            else { //门店下的单,进行关单
+            } else { //门店下的单,进行关单
                 order.setSupplierName(supplier.getSupplierName());
                 //设置供应商
                 order.setSupplierId(supplierid);
-                //设置是否是配送中心的订单
-//                order.setPszx(false);
                 order.setPszx(supplier.getType() == SupplierType.PSZX);
                 generateOrder(order, list_date_supplier_items);
                 list.add(order);
             }
-
-
         });
-//        System.out.println("end::"+System.currentTimeMillis());
         return Result.success(list);
     }
 

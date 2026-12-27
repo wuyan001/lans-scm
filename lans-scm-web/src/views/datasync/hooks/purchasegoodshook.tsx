@@ -107,13 +107,14 @@ export function useGoodsHook() {
   ];
 
   const pagination = reactive<PaginationProps>({
+    total: 0,
     pageSize: 100,
     pageSizes: [100, 150, 200, 250, 300],
     currentPage: 1,
     background: true,
     style: { paddingRight: "12px" },
     align: "right",
-    small: true
+    size: "small"
   });
   onMounted(() => {
     setDefaultDateRange();

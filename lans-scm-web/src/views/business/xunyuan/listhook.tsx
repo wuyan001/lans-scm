@@ -179,7 +179,7 @@ export function useList() {
     currentPage: 1,
     background: true,
     align: "right",
-    small: true
+    size: "small"
   });
   return { columns, columns_children, pagination, skip };
 }

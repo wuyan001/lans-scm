@@ -66,6 +66,8 @@ public class OrderItemPurchaseServiceImpl extends ServiceImpl<OrderItemPurchaseM
                 .list();
         list_purchase_items.addAll(list_items_caigou);
 
+
+
         PurchaseInTransitInfo purchaseInTransitInfo = new PurchaseInTransitInfo();
 
 

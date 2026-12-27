@@ -61,6 +61,12 @@ public class OrderItemSaleOut {
     private BigDecimal invOutCount;
 
     /**
+     * 退货数量(累计已退货数量)
+     */
+    @TableField(value = "returnCount")
+    private BigDecimal returnCount = BigDecimal.ZERO;
+
+    /**
      * 
      */
     @TableField(value = "inventoryId")
@@ -101,8 +107,9 @@ public class OrderItemSaleOut {
 
     /**
      * 出库后仓库的结余数量
+     * 数据库为生成列(inventoryCount - invOutCount),禁止参与insert/update
      */
-    @TableField(value = "jyCount")
+    @TableField(value = "jyCount", insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
     private BigDecimal jyCount;
 
     /**
@@ -135,6 +142,18 @@ public class OrderItemSaleOut {
 
     @TableField(value = "serialCodeIds")
     private String serialCodeIds;
+
+    /**
+     * 退货的序列号id(逗号分隔)
+     */
+    @TableField(value = "returnSerialCodeIds")
+    private String returnSerialCodeIds;
+
+    /**
+     * 退货的序列号(逗号分隔)
+     */
+    @TableField(value = "returnSerialCodes")
+    private String returnSerialCodes;
 
 
     @TableField(value = "tempPid")
@@ -183,4 +202,22 @@ public class OrderItemSaleOut {
 
     @TableField(exist = false)
     private List<TaskSerialProduct> list_serial_products;
+
+    /**
+     * 本次可退货数量
+     */
+    @TableField(exist = false)
+    private BigDecimal returnableCount = BigDecimal.ZERO;
+
+    /**
+     * 本次可退货的序列号
+     */
+    @TableField(exist = false)
+    private List<TaskSerialProduct> list_returnable_serials;
+
+    /**
+     * 已退的序列号(出库单详情页展示)
+     */
+    @TableField(exist = false)
+    private List<TaskSerialProduct> list_return_serials;
 }

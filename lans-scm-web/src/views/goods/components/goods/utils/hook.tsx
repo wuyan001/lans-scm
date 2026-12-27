@@ -132,7 +132,7 @@ export function useColumns() {
     currentPage: 1,
     background: true,
     align: "center",
-    small: true
+    size: "small"
   });
   const form = reactive({
     goodsName: null,
@@ -155,7 +155,7 @@ export function useColumns() {
       goodsCode: form.goodsCode,
       barCode: form.barCode,
       goodsTypeId: form.goodsTypeId,
-      materialTypes: form.materialTypes.join(",")
+      materialTypes: form.materialTypes?.join(",")
     });
     pagination.total = data.total;
     pagination.pageSize = data.size;

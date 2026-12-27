@@ -4,6 +4,8 @@ import { h, ref } from "vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import AddFill from "@iconify-icons/ri/add-circle-line";
 import { PureTableBar } from "@/components/RePureTableBar";
+import { message } from "@/utils/message";
+import { http } from "@/utils/http";
 
 const tableRef = ref();
 defineOptions({
@@ -42,6 +44,12 @@ const resetForm = formRef => {
   pagination.currentPage = 1;
   onSearch();
 };
+const list_select_orders = ref([]);
+const handleSelectionChange = list => {
+  list_select_orders.value = list;
+};
+
+// const gotoPage2 = () => {};
 </script>
 
 <template>
@@ -71,6 +79,8 @@ const resetForm = formRef => {
               <el-button type="primary" :icon="useRenderIcon(AddFill)" size="small" @click="gotoPage(0)">
                 新建
               </el-button>
+
+              <!--              <el-button type="primary" plain size="small" @click="gotoPage2"> 下推采购订单 </el-button>-->
             </el-form-item>
           </el-form>
         </div>
@@ -90,11 +100,11 @@ const resetForm = formRef => {
           :summary-method="getSummaries"
           :data="list_data"
           :pagination="pagination"
-          :paginationSmall="true"
           :header-row-style="{
             background: 'var(--el-table-row-hover-bg-color)',
             color: 'var(--el-text-color-primary)'
           }"
+          @selection-change="handleSelectionChange"
           @page-size-change="onSizeChange"
           @page-current-change="onCurrentChange">
           <template #operation="{ row }">

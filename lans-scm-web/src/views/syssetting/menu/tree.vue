@@ -141,7 +141,7 @@ onMounted(async () => {
           :style="{
             background: highlightMap[node.id]?.highlight ? 'var(--el-color-primary-light-7)' : 'transparent'
           }">
-          <IconifyIconOnline :icon="data.icon" height="20px" v-show="data.icon.length > 1" />
+          <IconifyIconOnline v-if="data.icon && data.icon.length > 1" :icon="data.icon" height="20px" />
           {{ node.label }}
         </span>
         <span v-if="data.ps">({{ data.ps }})</span>

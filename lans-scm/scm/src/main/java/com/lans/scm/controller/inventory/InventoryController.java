@@ -42,6 +42,8 @@ public class InventoryController {
     GoodsUnitService goodsUnitService;
     @Autowired
     GoodstypeService goodstypeService;
+    @Autowired
+    TaskSerialProductService taskSerialProductService;
 
 
     @RequestMapping("/list_md")
@@ -221,6 +223,24 @@ public class InventoryController {
     }
 
 
+
+    /**
+     * 依据货品及当前选择的仓库查询可用的序列号
+     */
+    @GetMapping("/listCanUseSerialCode")
+    public Result listCanUseSerialCode(long goodsId, String inventoryIds) {
+        if (StrUtil.isEmptyIfStr(inventoryIds)) {
+            return Result.success(List.of());
+        }
+        List<TaskSerialProduct> list = taskSerialProductService.lambdaQuery()
+                .eq(TaskSerialProduct::getEnterpriseId, LansTools.getEnterPriseId())
+                .eq(TaskSerialProduct::getGoodsId, goodsId)
+                .eq(TaskSerialProduct::isCanuse, true)
+                .inSql(TaskSerialProduct::getInventoryId, inventoryIds)
+                .orderByAsc(TaskSerialProduct::getSerialCode)
+                .list();
+        return Result.success(list);
+    }
 
     @GetMapping("/listByDeptId")
     public Result listByDeptId(int deptId, int inventoryId) {

@@ -19,7 +19,7 @@
 					<!-- 	<view class="daycare" v-if="showMultiUnit&&goods.multiUnit">多计量</view> -->
 				</view>
 				<view class="count_pre">
-					<view class="goods-price">单价￥:{{goods.price}}/{{goods.unit_base}}</view>
+					<view class="goods-price" v-if="showPrice">单价￥:{{goods.price}}/{{goods.unit_base}}</view>
 					<text>可订货量：-</text>
 					<!-- <text>门店库存：-</text> -->
 				</view>
@@ -67,6 +67,10 @@
 				default: false
 			},
 			showSupplier: {
+				type: Boolean,
+				default: true
+			},
+			showPrice: {
 				type: Boolean,
 				default: true
 			}

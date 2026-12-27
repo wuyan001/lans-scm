@@ -10,6 +10,7 @@ import {
   ElAutocomplete,
   ElAutoResizer,
   ElAvatar,
+  ElAvatarGroup,
   ElAnchor,
   ElAnchorLink,
   ElBacktop,
@@ -32,6 +33,7 @@ import {
   ElCollapse,
   ElCollapseItem,
   ElCollapseTransition,
+  ElColorPickerPanel,
   ElColorPicker,
   ElConfigProvider,
   ElContainer,
@@ -40,6 +42,7 @@ import {
   ElHeader,
   ElMain,
   ElDatePicker,
+  ElDatePickerPanel,
   ElDescriptions,
   ElDescriptionsItem,
   ElDialog,
@@ -56,6 +59,8 @@ import {
   ElImageViewer,
   ElInput,
   ElInputNumber,
+  ElInputTag,
+  ElInputOtp,
   ElLink,
   ElMenu,
   ElMenuItem,
@@ -107,6 +112,10 @@ import {
   ElWatermark,
   ElTour,
   ElTourStep,
+  ElSegmented,
+  ElMention,
+  ElSplitter,
+  ElSplitterPanel,
   /**
    * 为了方便演示平台将 element-plus 导出的所有插件引入，实际使用中如果你没用到哪个插件，将其注释掉就行
    * 导出来源：https://github.com/element-plus/element-plus/blob/dev/packages/element-plus/plugin.ts#L11-L16
@@ -125,6 +134,7 @@ const components = [
   ElAutocomplete,
   ElAutoResizer,
   ElAvatar,
+  ElAvatarGroup,
   ElAnchor,
   ElAnchorLink,
   ElBacktop,
@@ -147,6 +157,7 @@ const components = [
   ElCollapse,
   ElCollapseItem,
   ElCollapseTransition,
+  ElColorPickerPanel,
   ElColorPicker,
   ElConfigProvider,
   ElContainer,
@@ -155,6 +166,7 @@ const components = [
   ElHeader,
   ElMain,
   ElDatePicker,
+  ElDatePickerPanel,
   ElDescriptions,
   ElDescriptionsItem,
   ElDialog,
@@ -171,6 +183,8 @@ const components = [
   ElImageViewer,
   ElInput,
   ElInputNumber,
+  ElInputTag,
+  ElInputOtp,
   ElLink,
   ElMenu,
   ElMenuItem,
@@ -221,7 +235,11 @@ const components = [
   ElUpload,
   ElWatermark,
   ElTour,
-  ElTourStep
+  ElTourStep,
+  ElSegmented,
+  ElMention,
+  ElSplitter,
+  ElSplitterPanel
 ];
 
 const plugins = [ElLoading, ElInfiniteScroll, ElPopoverDirective, ElMessage, ElMessageBox, ElNotification];

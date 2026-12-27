@@ -36,6 +36,13 @@ public class PretaskbomItem {
     @TableField(value = "originGoodsId")
     private Integer originGoodsId;
 
+    /**
+     * 拆分替换：所属原始行(锚点)id----NULL表示原始行本身
+     * 可替换节点(hasReplace=true)拆分数量给多个物料时,每个额外物料对应一行,replaceGroupId指向原始行id
+     */
+    @TableField(value = "replaceGroupId")
+    private Long replaceGroupId;
+
 
     /**
      * 默认bom中的货品id---当替换后--goodsId会替换成新的货品ID--所以这里保留旧的goodsId
@@ -155,6 +162,17 @@ public class PretaskbomItem {
     @TableField(exist = false)
     private List<Goods> list_replace_goods;
 
+    /**
+     * 该可替换节点已经拆分出去的物料行(不含原始行自身)----虚拟字段,不落库
+     */
+    @TableField(exist = false)
+    private List<PretaskbomItem> list_replace_items;
+
+    /**
+     * 该可替换节点的原始总量(原始行+已拆分行数量之和)----虚拟字段,不落库
+     */
+    @TableField(exist = false)
+    private BigDecimal originTaskCount;
 
     @TableField(exist = false)
     private Integer replaceGoodsId;

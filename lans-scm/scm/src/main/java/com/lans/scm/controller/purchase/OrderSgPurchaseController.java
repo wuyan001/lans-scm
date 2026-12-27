@@ -148,9 +148,8 @@ public class OrderSgPurchaseController {
                     list_orderSale_ids.addAll(List.of(itemPurchase.getOrderSaleIds().split(",")));
                     list_orderSale_item_ids.addAll(List.of(itemPurchase.getOrderItemSaleIds().split(",")));
                 }
-                if (!StrUtil.isEmptyIfStr(itemPurchase.getFromMdOrderItemIds())){
-                    list_md_order_item_ids.addAll(List.of(itemPurchase.getFromMdOrderItemIds().split(",")));
-                }
+                //只收集合法的详单id----避免历史脏值(如"null")继续透传给前端
+                list_md_order_item_ids.addAll(LansTools.toLongIds(itemPurchase.getFromMdOrderItemIds()).stream().map(String::valueOf).toList());
                 if (!StrUtil.isEmptyIfStr(itemPurchase.getOrderItemSaleIdsZy())){
                     list_orderSale_item_zy_ids.addAll(List.of(itemPurchase.getOrderItemSaleIdsZy().split(",")));
                 }

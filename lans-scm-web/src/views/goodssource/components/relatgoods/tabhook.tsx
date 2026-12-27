@@ -129,6 +129,7 @@ export function useSupplierList() {
   const dataList = ref([]);
 
   async function onSearch() {
+    if (Number.isNaN(supplierId)) return;
     loading.value = true;
     const { data } = await getList("/goodsSupplier/list", {
       supplierId,

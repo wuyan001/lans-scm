@@ -18,6 +18,12 @@ export function useRequest() {
     currentPage: 1
   });
   const columns: TableColumnList = [
+    // {
+    //   label: "-",
+    //   type: "selection",
+    //   width: 80,
+    //   fixed: "left"
+    // },
     {
       label: "单据序号",
       type: "index",

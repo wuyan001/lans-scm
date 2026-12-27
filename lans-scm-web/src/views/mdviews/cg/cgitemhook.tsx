@@ -19,11 +19,12 @@ export function useItemDetail() {
   });
 
   const onSearch = () => {
+    if (Number.isNaN(orderId)) return;
     loading.value = true;
     getOne("/mdview/cg/getCgById", { orderId })
       .then(result => {
-        order.value = result.data as OrderInterface;
-        list_items.value = order.value.list_items;
+        order.value = (result.data ?? {}) as OrderInterface;
+        list_items.value = order.value.list_items ?? [];
       })
       .finally(() => {
         loading.value = false;

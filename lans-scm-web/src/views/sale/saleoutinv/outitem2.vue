@@ -6,6 +6,7 @@ import { useDetail } from "@/utils/routerskip";
 import PureTable from "@pureadmin/table";
 import PreInput from "@/components/preinput.vue";
 import { SaleTypes } from "@/utils/Common";
+import { message } from "@/utils/message";
 
 defineOptions({
   name: "OutItem2"
@@ -65,6 +66,15 @@ const columns: TableColumnList = [
   {
     label: "出库数量",
     prop: "invOutCount"
+  },
+  {
+    label: "退货数量",
+    prop: "returnCount"
+  },
+  {
+    label: "退货序列号",
+    slot: "returnserial",
+    width: 90
   },
   {
     label: "金额",
@@ -135,17 +145,26 @@ const columns2: TableColumnList = [
     prop: "invOutCount"
   },
   {
+    label: "退货数量",
+    prop: "returnCount"
+  },
+  {
+    label: "退货序列号",
+    slot: "returnserial",
+    width: 90
+  },
+  {
     label: "金额",
     prop: "sum"
   },
-  {
-    label: "库存量",
-    prop: "inventoryCount"
-  },
-  {
-    label: "库存结余量",
-    prop: "jyCount"
-  },
+  // {
+  //   label: "库存量",
+  //   prop: "inventoryCount"
+  // },
+  // {
+  //   label: "库存结余量",
+  //   prop: "jyCount"
+  // },
   {
     label: "交货日期",
     prop: "deliveryDate"
@@ -166,10 +185,34 @@ const onSearch = () => {
         list_data.value = list_items_all.filter(item => item.saleType != SaleTypes.ATTACH);
         //获取配件
         list_data2.value = list_items_all.filter(item => item.saleType == SaleTypes.ATTACH);
+        loadReturnInfo();
       }
     })
     .finally(() => {
       loading.value = false;
+    });
+};
+//合并退货数量与退货序列号(从出库单入口产生的退货)
+const loadReturnInfo = () => {
+  http_get("/saleReturn/getOutReturnInfoByOutinvId", { orderOutinvId: orderoutId })
+    .then(res => {
+      if (res.code != 200) return;
+      const map_return: Record<string, any> = {};
+      (res.data || []).forEach((item: any) => {
+        map_return[item.id] = item;
+      });
+      [list_data.value as any[], list_data2.value as any[]].forEach(list => {
+        list.forEach(row => {
+          const info = map_return[row.id];
+          if (info) {
+            row.returnCount = info.returnCount;
+            row.list_return_serials = info.list_return_serials || [];
+          }
+        });
+      });
+    })
+    .catch(() => {
+      //退货信息查询失败不影响出库单详情展示
     });
 };
 const dialogTableVisible = ref(false);
@@ -180,6 +223,15 @@ const openSerialDialog = row => {
   dialogTableVisible.value = true;
   list_serail_codes.value = row.list_serial_products;
   // dialogTableVisible.value = false;
+};
+//查看退货序列号
+const openReturnSerialDialog = row => {
+  if (!row.list_return_serials || row.list_return_serials.length == 0) {
+    return message("暂无退货序列号", { type: "warning" });
+  }
+  dialogTitle.value = row.goodsName + "(退货序列号)";
+  dialogTableVisible.value = true;
+  list_serail_codes.value = row.list_return_serials;
 };
 </script>
 
@@ -209,11 +261,10 @@ const openSerialDialog = row => {
           <span class="text-blue-500 border-b-blue-500 border-b-2 pb-[4px]">销售列表</span>
         </div>
       </template>
-      <template v-slot="{ size, dynamicColumns }">
+      <template v-slot="{ dynamicColumns }">
         <pure-table
           ref="tableRef"
           :border="true"
-          style="height: 30vh"
           :data="list_data"
           :columns="dynamicColumns"
           showOverflowTooltip
@@ -231,6 +282,18 @@ const openSerialDialog = row => {
             >
             <span v-else>-</span>
           </template>
+          <template #returnserial="{ row }">
+            <el-button
+              v-if="row.list_return_serials && row.list_return_serials.length > 0"
+              type="primary"
+              size="small"
+              plain
+              link
+              @click="openReturnSerialDialog(row)"
+              >查看</el-button
+            >
+            <span v-else>-</span>
+          </template>
         </pure-table>
       </template>
     </PureTableBar>
@@ -241,11 +304,10 @@ const openSerialDialog = row => {
             <span class="text-blue-500 border-b-blue-500 border-b-2 pb-[4px]">配件列表</span>
           </div>
         </template>
-        <template v-slot="{ size, dynamicColumns }">
+        <template v-slot="{ dynamicColumns }">
           <pure-table
             ref="tableRef"
             :border="true"
-            style="height: 40vh"
             :data="list_data2"
             :columns="dynamicColumns"
             showOverflowTooltip
@@ -259,6 +321,18 @@ const openSerialDialog = row => {
             }">
             <template #serialcode="{ row }">
               <el-button v-if="row.sn" type="primary" size="small" plain link @click="openSerialDialog(row)"
+                >查看</el-button
+              >
+              <span v-else>-</span>
+            </template>
+            <template #returnserial="{ row }">
+              <el-button
+                v-if="row.list_return_serials && row.list_return_serials.length > 0"
+                type="primary"
+                size="small"
+                plain
+                link
+                @click="openReturnSerialDialog(row)"
                 >查看</el-button
               >
               <span v-else>-</span>

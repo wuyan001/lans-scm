@@ -212,7 +212,6 @@ const handlerFile = async e => {
           :data="dataList"
           :columns="columns"
           :pagination="pagination"
-          :paginationSmall="true"
           :header-cell-style="{
             background: '#dcdcdc',
             color: '#000',
@@ -278,7 +277,6 @@ const handlerFile = async e => {
       <!--            :pagination="pagination"-->
       <!--            @page-size-change="onSizeChange"-->
       <!--            @page-current-change="onCurrentChange"-->
-      <!--            :paginationSmall="size === 'small' ? true : false"-->
       <!--            :header-cell-style="{-->
       <!--            background: 'var(&#45;&#45;el-table-row-hover-bg-color)',-->
       <!--            color: 'var(&#45;&#45;el-text-color-primary)'-->

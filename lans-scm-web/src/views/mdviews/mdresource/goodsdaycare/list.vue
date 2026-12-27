@@ -82,8 +82,7 @@ const bindGoods = async () => {
       row-key="id"
       size="small"
       :data="filterTableData.reverse()"
-      :columns="columns"
-      :paginationSmall="true">
+      :columns="columns">
     </pure-table>
   </div>
 </template>

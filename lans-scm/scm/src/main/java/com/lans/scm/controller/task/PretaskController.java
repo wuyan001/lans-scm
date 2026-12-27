@@ -23,8 +23,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/pretask")
@@ -142,7 +145,8 @@ public class PretaskController {
     }
 
     @GetMapping("/listPreTask")
-    public Result listPreTask(@DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate startTime, @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate endTime, int currentPage, int pageSize) {
+    public Result listPreTask(@DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate startTime, @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate endTime, int currentPage, int pageSize,
+                              @RequestParam(required = false) Integer executeState) {
         int enterPriseId = LansTools.getEnterPriseId();
 
         LambdaQueryWrapper<Pretask> wrapper = new LambdaQueryWrapper<Pretask>()
@@ -150,6 +154,11 @@ public class PretaskController {
                 .orderByDesc(Pretask::getCreateTime);
 
         wrapper.between(Pretask::getCreateTime, startTime, endTime);
+
+        //执行进度过滤
+        if (executeState != null) {
+            wrapper.eq(Pretask::getExecuteState, executeState);
+        }
 
         //不显示已经绑定到组任务中的
         wrapper.isNull(Pretask::getPtmId);
@@ -188,6 +197,8 @@ public class PretaskController {
             PretaskbomItem pretaskbomItem = new PretaskbomItem();
             pretaskbomItem.setPtId(preTaskId);
             pretaskbomItem.setGoodsName(goods.getName());
+            pretaskbomItem.setHasReplace(bomItem.isHasReplace());//设置可替换性
+            pretaskbomItem.setOriginGoodsId(goods.getId());//设置原始goodsId--防止替换后--找不到原始goodsId
             pretaskbomItem.setGoodsId(goods.getId());
             pretaskbomItem.setSpec(goods.getSpec());
             pretaskbomItem.setMaterialTypes(goods.getMaterialTypes());
@@ -240,7 +251,27 @@ public class PretaskController {
 
     @GetMapping("/getBomWithReplaceByPtId")
     public Result getBomWithReplaceByPtId(Long ptId) {
-        List<PretaskbomItem> list = pretaskbomItemService.lambdaQuery().eq(PretaskbomItem::getPtId, ptId).list();
+        List<PretaskbomItem> list_all = pretaskbomItemService.lambdaQuery().eq(PretaskbomItem::getPtId, ptId).list();
+        //1.拆分替换出来的行----依据replaceGroupId分组---挂到各自的原始行上
+        Map<Long, List<PretaskbomItem>> map_parts = list_all.stream()
+                .filter(item -> item.getReplaceGroupId() != null && item.getReplaceGroupId() > 0)
+                .collect(Collectors.groupingBy(PretaskbomItem::getReplaceGroupId));
+        //2.只返回原始行----拆分行不再作为独立节点展示
+        List<PretaskbomItem> list = list_all.stream()
+                .filter(item -> item.getReplaceGroupId() == null || item.getReplaceGroupId() <= 0)
+                .toList();
+        list.forEach(item -> {
+            List<PretaskbomItem> list_parts = map_parts.getOrDefault(item.getId(), new ArrayList<>());
+            //该节点的原始总量 = 原始行数量 + 已拆分行数量
+            BigDecimal originTaskCount = item.getTaskCount();
+            for (PretaskbomItem part : list_parts) {
+                originTaskCount = originTaskCount.add(part.getTaskCount());
+            }
+            item.setOriginTaskCount(originTaskCount);
+            if (item.isHasReplace()) {
+                item.setList_replace_items(list_parts);
+            }
+        });
         //将可替换的列出来
         List<PretaskbomItem> list_can_replace = list.stream().filter(PretaskbomItem::isHasReplace).toList();
         list_can_replace.forEach(item -> {
@@ -281,17 +312,118 @@ public class PretaskController {
     @PostMapping("/confirmPretaskBom")
     @Transactional(rollbackFor = Exception.class)
     public Result confirmPretaskBom(@RequestBody List<PretaskbomItem> list, @Param("ptId") Long ptId) {
-        //1.查找做了替换的
-        List<PretaskbomItem> list_replaced_item = list.stream().filter(item -> item.getReplaceGoodsId() != null && item.getReplaceGoodsId() > 0).toList();
-        list_replaced_item.forEach(item -> {
-            Goods goods = goodsService.getById(item.getReplaceGoodsId());
-            item.setGoodsName(goods.getName());
-            item.setGoodsId(goods.getId());
-            item.setSpec(goods.getSpec());
-            item.setMaterialTypes(goods.getMaterialTypes());
-            item.setSn(goods.isSn());
-        });
-        boolean b = pretaskbomItemService.updateBatchById(list_replaced_item);
+        //1.可替换性由hasReplace决定----生成pretaskbom时就已经固定----这里只处理可替换的原始行
+        List<PretaskbomItem> list_replace_row = list.stream().filter(PretaskbomItem::isHasReplace).toList();
+        //2.拆分替换出来的行----依据replaceGroupId归到各自的原始行上
+        Map<Long, List<PretaskbomItem>> map_parts = list.stream()
+                .filter(item -> item.getReplaceGroupId() != null && item.getReplaceGroupId() > 0)
+                .collect(Collectors.groupingBy(PretaskbomItem::getReplaceGroupId));
+
+        //3.先做全量校验和物料信息填充----校验不通过时不写库
+        Map<Long, List<PretaskbomItem>> map_new_items = new HashMap<>();
+        Map<Long, List<PretaskbomItem>> map_db_items = new HashMap<>();
+        for (PretaskbomItem replaceRow : list_replace_row) {
+            //本次提交的该节点全部分配----第一个是原始行自身,其余是拆分出来的物料
+            List<PretaskbomItem> list_new_items = new ArrayList<>();
+            list_new_items.add(replaceRow);
+            list_new_items.addAll(map_parts.getOrDefault(replaceRow.getId(), new ArrayList<>()));
+
+            //查询库中该节点的现有行(原始行 + 已拆分行)----原始总量以此为准
+            List<PretaskbomItem> list_db_items = pretaskbomItemService.lambdaQuery()
+                    .eq(PretaskbomItem::getPtId, ptId)
+                    .and(wrapper -> wrapper.eq(PretaskbomItem::getId, replaceRow.getId())
+                            .or().eq(PretaskbomItem::getReplaceGroupId, replaceRow.getId()))
+                    .list();
+            BigDecimal originTaskCount = list_db_items.stream().map(PretaskbomItem::getTaskCount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+
+            //校验----拆分后的数量合计必须与原始总量一致
+            BigDecimal newTaskCount = list_new_items.stream().map(PretaskbomItem::getTaskCount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+            if (newTaskCount.compareTo(originTaskCount) != 0) {
+                return Result.error("【" + replaceRow.getGoodsName() + "】替换数量合计必须等于原始数量 " + originTaskCount);
+            }
+            for (PretaskbomItem new_item : list_new_items) {
+                if (new_item.getGoodsId() == null) {
+                    return Result.error("【" + replaceRow.getGoodsName() + "】存在未选择物料的数量分配");
+                }
+                Goods goods = goodsService.getById(new_item.getGoodsId());
+                if (goods == null) {
+                    return Result.error("替换的物料不存在,请刷新后重试");
+                }
+                new_item.setGoodsName(goods.getName());
+                new_item.setSpec(goods.getSpec());
+                new_item.setMaterialTypes(goods.getMaterialTypes());
+                new_item.setSn(goods.isSn());
+                Unit unit = goodsUnitService.findUnitByType(goods.getId(), GoodsUnitType.BASE.getType());
+                if (unit != null) {
+                    new_item.setUnit(unit.getName());
+                }
+            }
+            map_new_items.put(replaceRow.getId(), list_new_items);
+            map_db_items.put(replaceRow.getId(), list_db_items);
+        }
+        //4.校验通过----统一落库
+        for (PretaskbomItem replaceRow : list_replace_row) {
+            List<PretaskbomItem> list_new_items = map_new_items.get(replaceRow.getId());
+            List<PretaskbomItem> list_db_items = map_db_items.get(replaceRow.getId());
+            //原始行始终保留可替换性----拆分行指向原始行
+            replaceRow.setHasReplace(true);
+            replaceRow.setReplaceGroupId(null);
+            List<PretaskbomItem> list_update = new ArrayList<>();
+            list_update.add(replaceRow);
+            List<PretaskbomItem> list_insert = new ArrayList<>();
+            List<PretaskbomItem> list_used = new ArrayList<>();
+
+            //拆分行与库中现有行按物料配对----配上的更新,配不上的新增
+            List<PretaskbomItem> list_db_parts = list_db_items.stream()
+                    .filter(item -> !item.getId().equals(replaceRow.getId())).toList();
+            for (int i = 1; i < list_new_items.size(); i++) {
+                PretaskbomItem new_item = list_new_items.get(i);
+                PretaskbomItem db_item = list_db_parts.stream()
+                        .filter(item -> Objects.equals(item.getGoodsId(), new_item.getGoodsId()))
+                        .findFirst().orElse(null);
+                if (db_item != null) {
+                    new_item.setId(db_item.getId());
+                    new_item.setHasReplace(false);
+                    new_item.setReplaceGroupId(replaceRow.getId());
+                    list_update.add(new_item);
+                    list_used.add(db_item);
+                } else {
+                    PretaskbomItem insert_item = new PretaskbomItem();
+                    insert_item.setPtId(ptId);
+                    insert_item.setPtmId(replaceRow.getPtmId());
+                    insert_item.setPid(replaceRow.getPid());
+                    insert_item.setBomItemIdPath(replaceRow.getBomItemIdPath());
+                    insert_item.setBomItemRatio(replaceRow.getBomItemRatio());
+                    insert_item.setLevel(replaceRow.getLevel());
+                    insert_item.setHasNodes(replaceRow.isHasNodes());
+                    insert_item.setOriginGoodsId(replaceRow.getOriginGoodsId());
+                    insert_item.setHasReplace(false);
+                    insert_item.setReplaceGroupId(replaceRow.getId());
+                    insert_item.setGoodsId(new_item.getGoodsId());
+                    insert_item.setGoodsName(new_item.getGoodsName());
+                    insert_item.setSpec(new_item.getSpec());
+                    insert_item.setUnit(new_item.getUnit());
+                    insert_item.setMaterialTypes(new_item.getMaterialTypes());
+                    insert_item.setSn(new_item.isSn());
+                    insert_item.setTaskCount(new_item.getTaskCount());
+                    list_insert.add(insert_item);
+                }
+            }
+            //库中已经不再使用的拆分行----删除
+            List<Long> list_remove_ids = list_db_parts.stream()
+                    .filter(item -> !list_used.contains(item))
+                    .map(PretaskbomItem::getId).toList();
+
+            pretaskbomItemService.updateBatchById(list_update);
+            if (!list_insert.isEmpty()) {
+                pretaskbomItemService.saveBatch(list_insert);
+            }
+            if (!list_remove_ids.isEmpty()) {
+                pretaskbomItemService.removeByIds(list_remove_ids);
+            }
+        }
         //更新pretask上bom确认的时间
         boolean update = pretaskService.lambdaUpdate().set(Pretask::getBomSureTime, DateUtils.get_hms2())
                 .eq(Pretask::getId, ptId).update();

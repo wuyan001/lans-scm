@@ -17,7 +17,7 @@ const pagination = reactive<PaginationProps>({
   currentPage: 1,
   pageSize: 15,
   total: 0,
-  small: true
+  size: "small"
 });
 const list_data = ref([]);
 const loading = ref(false);
@@ -85,6 +85,16 @@ const columns: TableColumnList = [
     formatter: row => {
       if (row.type == InventoryFlowType.TUIHUO) {
         //退货
+        return row.count;
+      }
+    }
+  },
+  {
+    label: "退料",
+    width: 120,
+    formatter: row => {
+      if (row.type == InventoryFlowType.PICKRETURN) {
+        //领料退料入库
         return row.count;
       }
     }

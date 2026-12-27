@@ -126,7 +126,7 @@ export function useColumns() {
     currentPage: 1,
     background: true,
     align: "center",
-    small: true
+    size: "small"
   });
   const form = reactive({
     custName: null,

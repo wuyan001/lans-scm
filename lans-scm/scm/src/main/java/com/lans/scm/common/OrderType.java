@@ -19,7 +19,7 @@ public class OrderType {
      */
     public final static  int RK = 5 ;
     /**
-     * 领料单---档口，厨师长---->直接下的领料单
+     * 历史领料单类型，新领料单在 orders_pick 表
      */
     public final static  int PICK = 6 ;
 

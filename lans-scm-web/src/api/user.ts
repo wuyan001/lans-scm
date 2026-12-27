@@ -14,6 +14,8 @@ export type UserResult = {
     expires: number;
     /**当前的企业id*/
     enterpriseId: number;
+    /** 所属行业：1 餐饮业 2 制造业 */
+    enterpriseType: number;
   };
   msg: string;
 };

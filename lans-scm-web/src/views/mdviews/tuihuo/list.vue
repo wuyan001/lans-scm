@@ -34,7 +34,6 @@ const { columns, loading, list_data, pagination, onCurrentChange, gotoPage, onSi
           size="small"
           :data="list_data"
           :pagination="pagination"
-          :paginationSmall="true"
           @page-size-change="onSizeChange"
           @page-current-change="onCurrentChange"
           :header-row-style="{

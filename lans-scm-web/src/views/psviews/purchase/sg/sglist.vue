@@ -148,7 +148,6 @@ const pushPurchaseOrder = () => {
             color: 'var(--el-text-color-primary)'
           }"
           :pagination="pagination"
-          :paginationSmall="true"
           @page-size-change="onSizeChange"
           @selection-change="handleSelectionChange"
           @page-current-change="onCurrentChange">

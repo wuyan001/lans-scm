@@ -95,6 +95,12 @@ public class OrderItemChuku implements Serializable {
     @TableField(exist = false)
     private OrderItem orderItem;
 
+    /**
+     * 领料详单---type=PICK 时使用
+     */
+    @TableField(exist = false)
+    private OrderItemPick pickItem;
+
 
 
 

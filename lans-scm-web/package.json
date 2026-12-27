@@ -23,8 +23,9 @@
     "preinstall": "npx only-allow pnpm"
   },
   "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
     "@pureadmin/descriptions": "^1.2.1",
-    "@pureadmin/table": "^3.1.2",
+    "@pureadmin/table": "^3.3.0",
     "@pureadmin/utils": "^2.4.7",
     "@vueuse/core": "^10.9.0",
     "@vueuse/motion": "^2.1.0",
@@ -33,7 +34,7 @@
     "china-area-data": "^5.0.1",
     "dayjs": "^1.11.10",
     "echarts": "^5.5.0",
-    "element-plus": "^2.6.2",
+    "element-plus": "2.14.0",
     "exceljs": "^4.4.0",
     "file-saver": "^2.0.5",
     "js-cookie": "^3.0.5",
@@ -47,10 +48,10 @@
     "qs": "^6.12.0",
     "responsive-storage": "^2.2.0",
     "sortablejs": "^1.15.2",
-    "vue": "^3.4.21",
+    "vue": "^3.5.48",
     "vue-draggable-plus": "^0.6.0",
     "vue-router": "^4.3.0",
-    "vue-tippy": "^6.4.1",
+    "vue-tippy": "^6.8.0",
     "vue-types": "^5.1.1"
   },
   "devDependencies": {
@@ -94,7 +95,7 @@
     "prettier": "^3.2.5",
     "rimraf": "^5.0.5",
     "rollup-plugin-visualizer": "^5.12.0",
-    "sass": "^1.72.0",
+    "sass": "^1.99.0",
     "stylelint": "^16.2.1",
     "stylelint-config-recess-order": "^5.0.0",
     "stylelint-config-recommended-vue": "^1.5.0",
@@ -114,11 +115,14 @@
     "vue-tsc": "^1.8.27"
   },
   "engines": {
-    "node": "^18.18.0 || ^20.9.0 || >=21.1.0",
+    "node": ">=20.9.0",
     "pnpm": ">=8.6.10"
   },
   "packageManager": "pnpm@8.6.10",
   "pnpm": {
+    "patchedDependencies": {
+      "vue-tippy@6.8.0": "patches/vue-tippy@6.8.0.patch"
+    },
     "allowedDeprecatedVersions": {
       "sourcemap-codec": "*",
       "domexception": "*",

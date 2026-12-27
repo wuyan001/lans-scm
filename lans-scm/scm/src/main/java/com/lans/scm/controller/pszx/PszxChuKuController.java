@@ -141,26 +141,7 @@ public class PszxChuKuController {
         return Result.success(order);
     }
 
-    @PostMapping("/outboundOrder")
-    @Transactional
-    public Result outboundOrder(@RequestBody OrderChuku order) {
-        //1.将原始订单的状态进行修改
-//        boolean update = orderService.update(new LambdaUpdateWrapper<Order>()
-//                .eq(Order::getId, order.getOrderId())
-//                .set(Order::isShipped, true));
-        //2.出库单时间设置
-        boolean update1 = orderChukuService.update(new LambdaUpdateWrapper<OrderChuku>()
-                .set(OrderChuku::getOutboundTime, DateUtils.get_hms2())
-                .eq(OrderChuku::getId, order.getId()));
-        //3.批量更新入库详单---详单上的inventoryId与inventoryName
-        boolean update2 = orderItemChukuService.updateBatchById(order.getList_items());
-        //4.库存变动与流水
-        order.getList_items().forEach(item -> {
-            //入库单需要更新inventoryId与inventoryName
-            inventoryItemsService.updateCountByPszxYsChuKu(order.getDeptId(), item);
-        });
-        return Result.success();
-    }
+
 
 }
 

@@ -276,7 +276,8 @@ export function useHook() {
     {
       label: "配件名称",
       prop: "name",
-      width: 220
+      width: 220,
+      align: "left"
       // cellRenderer: ({ row, index }) => (
       //   <div>
       //     <el-select

@@ -4,6 +4,7 @@ import cn.hutool.core.util.ObjectUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lans.scm.bean.*;
+import com.lans.scm.common.InventoryFlowType;
 import com.lans.scm.service.*;
 import com.lans.scm.util.LansTools;
 import com.lans.scm.util.OrderItemUtils;
@@ -25,6 +26,10 @@ public class MdChuKuController {
     @Autowired
     OrderItemService orderItemService;
     @Autowired
+    OrdersPickService ordersPickService;
+    @Autowired
+    OrderItemPickService orderItemPickService;
+    @Autowired
     OrderChukuService orderChukuService;
     @Autowired
     OrderItemChukuService orderItemChukuService;
@@ -36,79 +41,22 @@ public class MdChuKuController {
 
 
     /**
-     * 和电子秤验收时对应------领料单
+     * 领料单出库
      */
     @PostMapping("/saveMdPickChuKuOrder")
     @Transactional(rollbackFor = Exception.class)
-    public Result saveMdPickChuKuOrder(@RequestBody Order order) throws Exception {
-        orderChukuService.saveMdPickChuKuOrder(order);
+    public Result saveMdPickChuKuOrder(@RequestBody OrdersPick order) throws Exception {
 
-//        User user = LansTools.getUser();
-//
-//        //1.先判断order验收了没有--需要吗？
-//
-//
-//        String code = "CKMDLL" + DateUtils.get_hms() + user.getId();
-//        //创建出库单
-//        OrderChuku orderChuku = new OrderChuku();
-//        orderChuku.setOrderId(order.getId());
-//        orderChuku.setCode(code);
-//        orderChuku.setUid(user.getId());
-//        orderChuku.setDeptId(user.getMdId());
-//        orderChuku.setUname(user.getNickname());
-//        orderChuku.setCount(order.getCount());
-//        orderChuku.setFlag("领料出库");
-//        orderChuku.setPlainTime(order.getPlainTime());
-//        orderChukuService.save(orderChuku);
-//
-//        //查询门店的仓库
-//        //使用此时服务器上的仓库数据---门店肯定有一个仓库了
-//        Inventory inventory = inventoryService.getOne(new LambdaQueryWrapper<Inventory>().eq(Inventory::getDeptId, user.getMdId()));
-//        for (OrderItem item : order.getList_items()) {
-//            //创建出库详单
-//            OrderItemChuku itemChuku = new OrderItemChuku();
-//            itemChuku.setPid(orderChuku.getId());
-//            itemChuku.setOrderItemId(item.getId());
-//            //出库量
-//            itemChuku.setOutCount(item.getActualCount());
-//            itemChuku.setUid(user.getId());
-//            itemChuku.setUname(user.getNickname());
-//            itemChuku.setGoodsId(item.getGoodsId());
-//
-//
-//            InventoryItems inventoryItems = inventoryItemsService.getById(item.getInventoryItems());
-//
-//            if (inventoryItems == null) {
-//                inventoryItems = new InventoryItems();
-//                inventoryItems.setInventoryId(inventory.getId());
-//                inventoryItems.setGoodsId(Long.valueOf(item.getGoodsId()));
-//                inventoryItems.setDeptId(user.getMdId());
-//                inventoryItems.setCount("0");
-//                inventoryItems.setUpdateUid(user.getId());
-//                inventoryItems.setEnterpriseId(user.getEnterpriseId());
-//                inventoryItems.setCostPrice("0");
-//            }
-//
-//
-//            itemChuku.setInventoryId(inventoryItems.getInventoryId());
-//            itemChuku.setInventoryName(inventory.getInventoryName());
-//            //计算剩余量
-//
-//            double remaion_count = new BigDecimal(inventoryItems.getCount()).subtract(new BigDecimal(item.getActualCount())).doubleValue();
-//
-//            //仓库数量更新
-//            itemChuku.setTempStoreCount(remaion_count + "");
-//            inventoryItems.setCount(remaion_count + "");
-//
-//            inventoryItemsService.saveOrUpdate(inventoryItems);
-//            orderItemChukuService.save(itemChuku);
-//
-//            //状态应当改变了
-//        }
-//
-//        //完成出库---更新旧的验收单上的状态
-//        order.setShipped(true);
-//        orderService.updateById(order);
+        //查找本地是否已经是出库了
+        OrdersPick order_local = ordersPickService.getById(order.getId());
+        if (order_local == null) {
+            return Result.error("领料单不存在");
+        }
+        if (order_local.getOrderChukuId() != null) {
+            return Result.error("该领料单已经出库过了");
+        }
+
+        orderChukuService.saveMdPickChuKuOrder(order);
 
         return Result.success();
     }
@@ -137,8 +85,11 @@ public class MdChuKuController {
         }
         Page<OrderChuku> page = orderChukuService.page(new Page<>(currentPage, pageSize), eq);
         page.getRecords().forEach(orderChuku -> {
-            Order order = orderService.getById(orderChuku.getOrderId());
-            orderChuku.setOrderPick(order);
+            if (orderChuku.getType() == InventoryFlowType.PICK) {
+                orderChuku.setOrderPick(ordersPickService.getById(orderChuku.getOrderId()));
+            } else {
+                orderChuku.setOrderPick(null);
+            }
         });
         return Result.success(page);
     }
@@ -147,12 +98,20 @@ public class MdChuKuController {
     @GetMapping("/getById")
     public Result getById(int orderChukuId){
         OrderChuku order = orderChukuService.getById(orderChukuId);
-        Order order_pick = orderService.getById(order.getOrderId());
-        order.setOrderPick(order_pick);
-
-        BigDecimal bg_sum = new BigDecimal("0");
         List<OrderItemChuku> list_items = orderItemChukuService.list(new LambdaQueryWrapper<OrderItemChuku>().eq(OrderItemChuku::getOrderId, orderChukuId));
 
+        if (order.getType() == InventoryFlowType.PICK) {
+            //领料单---不计算金额，详单取 order_item_pick
+            order.setOrderPick(ordersPickService.getById(order.getOrderId()));
+            for (OrderItemChuku item : list_items) {
+                item.setPickItem(orderItemPickService.getById(item.getOrderItemId()));
+            }
+            order.setList_items(list_items);
+            return Result.success(order);
+        }
+
+        order.setOrderPick(null);
+        BigDecimal bg_sum = new BigDecimal("0");
         for (OrderItemChuku item : list_items) {
             OrderItem orderItem = orderItemService.getById(item.getOrderItemId());
             //计算单个的订货金额

@@ -59,14 +59,17 @@ public class GoodsController {
     @Autowired
     GoodsSaleAttachService goodsSaleAttachService;
     @Autowired
-   SupplierShopsService supplierShopsService;
+    SupplierShopsService supplierShopsService;
     @Autowired
     UnitCheckUtils unitCheckUtils;
+    @Autowired
+    private BomItemService bomItemService;
+    private TaskLlItemService taskLlItemService;
 
     @GetMapping("/page")
     public Result page(@RequestParam(name = "currentPage", defaultValue = "1") Long currentPage,
                        @RequestParam(name = "pageSize", defaultValue = "50") Long pageSize,
-                       String goodsName, String goodsCode, String barCode, Integer goodsTypeId,String materialTypes) {
+                       String goodsName, String goodsCode, String barCode, Integer goodsTypeId, String materialTypes) {
 
         QueryWrapper<Goods> queryWrapper = new QueryWrapper<Goods>()
                 .isNull("pid")//过滤掉sku
@@ -87,7 +90,7 @@ public class GoodsController {
             queryWrapper.eq("barCode", barCode);
         }
 
-        if (!StrUtil.isEmptyIfStr(materialTypes)){
+        if (!StrUtil.isEmptyIfStr(materialTypes)) {
             queryWrapper.like("materialTypes", materialTypes);
         }
 
@@ -140,11 +143,11 @@ public class GoodsController {
 
     @GetMapping("/page_middle")
     public Result page_middle(@RequestParam(name = "currentPage", defaultValue = "1") Long currentPage,
-                       @RequestParam(name = "pageSize", defaultValue = "10") Long pageSize,
-                       String goodsName,  Integer goodsTypeId) {
+                              @RequestParam(name = "pageSize", defaultValue = "10") Long pageSize,
+                              String goodsName, Integer goodsTypeId) {
 
         QueryWrapper<Goods> queryWrapper = new QueryWrapper<Goods>()
-                .eq("spuProduct",0)//spu过滤掉
+                .eq("spuProduct", 0)//spu过滤掉
                 .eq("enterpriseId", LansTools.getEnterPriseId());
         if (StrUtil.isNotEmpty(goodsName)) { //名称或者简拼
             String regex = "^\\w+";
@@ -168,11 +171,8 @@ public class GoodsController {
 
         //只能显示加工的货品
         //自加工,委外加工都可以
-        queryWrapper.and(wrapper -> wrapper.like("materialTypes",MaterialTypes.PROCESSSELF)
-                .or().like("materialTypes",MaterialTypes.PROCESSOUT));
-
-
-
+        queryWrapper.and(wrapper -> wrapper.like("materialTypes", MaterialTypes.PROCESSSELF)
+                .or().like("materialTypes", MaterialTypes.PROCESSOUT));
 
 
         if (ObjectUtil.isNotEmpty(goodsTypeId)) {
@@ -225,12 +225,25 @@ public class GoodsController {
         //2.查看配件下是否有sku---有的话,不允许删除
         //a.查找本地的goods--用本地的isSpuProduct
         Goods goods_local = goodsService.getById(goods.getId());
-        if (goods_local.isSpuProduct()){//如果是spu,则不允许删除
+        if (goods_local.isSpuProduct()) {//如果是spu,则不允许删除
             List<Goods> list_skus = goodsService.lambdaQuery().eq(Goods::getPid, goods.getId()).list();
-            if (!list_skus.isEmpty()){
-                return  Result.error("当前货品下有SKU,不允许删除");
+            if (!list_skus.isEmpty()) {
+                return Result.error("当前货品下有SKU,不允许删除");
             }
         }
+
+
+
+        //3.先把bom清理干净---其他
+        bomService.lambdaUpdate().eq(Bom::getGoodsId, goods.getId()).remove();
+        bomItemService.lambdaUpdate().eq(BomItem::getGoodsId, goods.getId()).remove();
+
+
+        //未完成领料---应当也需要进行删除的吧
+        taskLlItemService.lambdaUpdate().eq(TaskLlItem::getGoodsId, goods.getId())
+                .eq(TaskLlItem::getFinishLlCount, 0)
+                .remove();
+
 
         //2.供货清单
         supplierGoodsService.remove(new QueryWrapper<SupplierGoods>().eq("goodsid", goods.getId()));
@@ -244,7 +257,7 @@ public class GoodsController {
         //日配清单
         goodsDaycareService.remove(new QueryWrapper<GoodsDaycare>().eq("goodsId", goods.getId()));
         //配件需要删除
-        goodsSaleAttachService.remove(new LambdaQueryWrapper<GoodsSaleAttach>().eq(GoodsSaleAttach::getSaleGoodsId,goods.getId()));
+        goodsSaleAttachService.remove(new LambdaQueryWrapper<GoodsSaleAttach>().eq(GoodsSaleAttach::getSaleGoodsId, goods.getId()));
 
 
         //删除商品
@@ -257,7 +270,7 @@ public class GoodsController {
     public Result saveOrUpdate(@RequestBody Goods goods) {
 
         //编码
-        if (StrUtil.isEmptyIfStr(goods.getCode())){
+        if (StrUtil.isEmptyIfStr(goods.getCode())) {
             String code = UUIDUtils.generateUuid(6);
             goods.setCode(code);
         }
@@ -276,21 +289,21 @@ public class GoodsController {
 
         //设置货品是否是多计量---
         List<GoodsUnit> listUnits = goods.getList_units();
-        if (listUnits.size() > 1){
+        if (listUnits.size() > 1) {
             boolean hasWeight = false;
             boolean hasNumber = false;
             for (GoodsUnit goodsUnit : listUnits) {
-                if (unitCheckUtils.isWeightType(goodsUnit.getCurrUnitName())){
+                if (unitCheckUtils.isWeightType(goodsUnit.getCurrUnitName())) {
                     hasWeight = true;
-                }else{
+                } else {
                     hasNumber = true;
                 }
-                if (hasWeight && hasNumber){
+                if (hasWeight && hasNumber) {
                     break;
                 }
             }
             goods.setMultiUnit(hasWeight && hasNumber);
-        }else{
+        } else {
             goods.setMultiUnit(false);
         }
 //        goods.setMultiUnit(goods.getList_units().size() > 1);
@@ -306,20 +319,20 @@ public class GoodsController {
 
         //spu处理
         List<Goods> list_skus = goods.getList_skus();
-        if (!list_skus.isEmpty()){
+        if (!list_skus.isEmpty()) {
             //1.先查找新增的---删除的在pc端--单个进行删除
 //            List<Goods> list_add = list_skus.stream().filter(item -> item.getId() == null).toList();
 //            for (Goods sku : list_add) {
             int index = 1;
             for (Goods sku : list_skus) {//修改是修改的--新增是新增的--删除的话(在pc端一个一个进行删除)
 //                //拷贝一个---需要深度拷贝
-                BeanUtils.copyProperties(goods,sku,"id","pid","spuProduct","spec","fullSpec","optionValueIds","listSaleAttachGoods2","list_skus");
+                BeanUtils.copyProperties(goods, sku, "id", "pid", "spuProduct", "spec", "fullSpec", "optionValueIds", "listSaleAttachGoods2", "list_skus");
 //                System.out.println(JSON.toJSONString(sku));
-                String goodsName = sku.getName()+"-"+sku.getSpec();
+                String goodsName = sku.getName() + "-" + sku.getSpec();
                 sku.setName(goodsName);
                 sku.setPid(goods.getId());
                 //optionValueIds  和spec---在前端就赋值了
-                String code = goods.getCode()+"-"+index;
+                String code = goods.getCode() + "-" + index;
                 sku.setCode(code);
                 //进行保存
                 goodsService.saveOrUpdate(sku);
@@ -335,7 +348,7 @@ public class GoodsController {
 
 
     @GetMapping("getGoodsAttrInfo")
-    public  Result getGoodsAttrInfo(Integer goodsId){
+    public Result getGoodsAttrInfo(Integer goodsId) {
 
         GoodsInitPojo goodsPojo = new GoodsInitPojo();
 
@@ -364,9 +377,9 @@ public class GoodsController {
         });
         goodsPojo.setList_supplier(list_suppliers);
         //4.获取此货品的配件
-        if (goodsId != null){
+        if (goodsId != null) {
             Goods goods_spu = goodsService.getById(goodsId);
-            if (goods_spu != null){
+            if (goods_spu != null) {
                 List<GoodsSaleAttach> list_attach_goods = goodsSaleAttachService.lambdaQuery().eq(GoodsSaleAttach::getSaleGoodsId, goodsId).list();
                 list_attach_goods.forEach(item -> {
                     Goods goods = goodsService.getById(item.getAttachGoodsId());
@@ -384,7 +397,7 @@ public class GoodsController {
                 List<OptionSet> list_goodsType_options = optionSetService.lambdaQuery().apply("find_in_set({0},goodsTypeIds)", goods_spu.getGoodsTypeId()).list();
 
 
-                list_goodsType_options.forEach(item ->{
+                list_goodsType_options.forEach(item -> {
                     List<OptionValue> list1 = optionValueService.list(new LambdaQueryWrapper<OptionValue>().eq(OptionValue::getPid, item.getId()));
                     item.setValues(list1);
                 });
@@ -397,12 +410,12 @@ public class GoodsController {
 
         }
 
-        return  Result.success(goodsPojo);
+        return Result.success(goodsPojo);
     }
 
 
     @GetMapping("getSkusByGoodsId")
-    public  Result getSkusByGoodsId(Integer goodsId) {
+    public Result getSkusByGoodsId(Integer goodsId) {
         List<Goods> list = goodsService.lambdaQuery().eq(Goods::getPid, goodsId).list();
         return Result.success(list);
     }
@@ -445,9 +458,9 @@ public class GoodsController {
         //查看原货品是否有绑定的附件
         boolean remove = goodsSaleAttachService.remove(Wrappers.<GoodsSaleAttach>lambdaQuery().eq(GoodsSaleAttach::getSaleGoodsId, goods.getId()));
         List<GoodsSaleAttach> list_sale_attach_goods = goods.getListSaleAttachGoods();
-        if (!list_sale_attach_goods.isEmpty()){
+        if (!list_sale_attach_goods.isEmpty()) {
             //进行绑定
-            list_sale_attach_goods.forEach(item ->{
+            list_sale_attach_goods.forEach(item -> {
                 item.setId(null);//防止主键冲突
                 item.setSaleGoodsId(Long.valueOf(goods.getId()));
             });
@@ -500,10 +513,10 @@ public class GoodsController {
                 if (StrUtil.isEmptyIfStr(goods.getCode())) {//编码
                     String code = UUIDUtils.generateUuid(6);
                     goods.setCode(code);
-                }else{ //如果编码不为空,就需要判断编码是否已经存在
+                } else { //如果编码不为空,就需要判断编码是否已经存在
                     List<Goods> list_goods_code_local = goodsService.list(new LambdaQueryWrapper<Goods>().eq(Goods::getCode, goods.getCode()).eq(Goods::getEnterpriseId, enterPriseId));
-                    if (!list_goods_code_local.isEmpty()){
-                        return Result.error(goods.getName()+"编码已存在,请修改后重新上传");
+                    if (!list_goods_code_local.isEmpty()) {
+                        return Result.error(goods.getName() + "编码已存在,请修改后重新上传");
                     }
 
                 }
@@ -524,19 +537,19 @@ public class GoodsController {
 //                goodsUnitService.save(goodsUnit);
 
 
-                if(!StrUtil.isEmptyIfStr(goods.getSupplierName())){//供应商名称不为空时进入
+                if (!StrUtil.isEmptyIfStr(goods.getSupplierName())) {//供应商名称不为空时进入
                     List<Supplier> list_supplier_local = supplierService.list(new LambdaQueryWrapper<Supplier>().eq(Supplier::getSupplierName, goods.getSupplierName())
                             .eq(Supplier::getEnterpriseId, enterPriseId));
                     Supplier supplier = null;
                     if (list_supplier_local.isEmpty()) { //新增供应商和供货清单
-                        if (!StrUtil.isEmptyIfStr(goods.getSupplierName())){
+                        if (!StrUtil.isEmptyIfStr(goods.getSupplierName())) {
                             supplier = new Supplier();
                             supplier.setEnterpriseId(enterPriseId);
                             supplier.setSupplierName(goods.getSupplierName());
                             supplier.setType(SupplierType.NORMAL);
                             supplierService.save(supplier);
                         }
-                    }else{
+                    } else {
                         supplier = list_supplier_local.get(0);
                     }
 
@@ -544,22 +557,23 @@ public class GoodsController {
                     List<SupplierGoods> list_supplier_goods_local = supplierGoodsService.list(new LambdaQueryWrapper<SupplierGoods>()
                             .eq(SupplierGoods::getSupplierid, supplier.getId())
                             .eq(SupplierGoods::getGoodsid, goods.getId()));
-                    if (list_supplier_goods_local.isEmpty()){
+                    if (list_supplier_goods_local.isEmpty()) {
                         SupplierGoods bean = new SupplierGoods();
                         bean.setGoodsid(goods.getId());
                         bean.setSupplierid(supplier.getId());
-                        if (!StrUtil.isEmptyIfStr(goods.getPrice())){
+                        if (!StrUtil.isEmptyIfStr(goods.getPrice())) {
                             bean.setGoodsPrice(goods.getPrice());
                         }
                         bean.setGoodsSource(GoodsSourceType.WAREHOUSE);
-                        supplierGoodsService.save( bean);
+                        supplierGoodsService.save(bean);
                     }
                 }
 
             }
 
 
-        };
+        }
+        ;
         return Result.success();
     }
 
@@ -574,7 +588,7 @@ public class GoodsController {
     public Result listByGoodsType(Integer goodsTypeId, String goodsName, String goodsCode, String barCode) {
 
 
-        LambdaQueryWrapper<Goods> queryWrapper = new LambdaQueryWrapper<Goods>().eq(Goods::getEnterpriseId,LansTools.getEnterPriseId());
+        LambdaQueryWrapper<Goods> queryWrapper = new LambdaQueryWrapper<Goods>().eq(Goods::getEnterpriseId, LansTools.getEnterPriseId());
         if (goodsTypeId != null) {
             List<Integer> list_goodsTypeIds = new ArrayList<>();
             queryGodosTypeId(goodsTypeId, list_goodsTypeIds);
@@ -623,6 +637,7 @@ public class GoodsController {
 
     /**
      * 查找的是门店下的货品
+     *
      * @param goodsName
      * @return
      */
@@ -668,7 +683,6 @@ public class GoodsController {
             item.setDaycare(goodsService.isDayCare(mdId, goods));
 
 
-
             SupplierGoods suggestSupplier = supplierGoodsService.getSuggestSupplier(LansTools.getUser().getMdId(), goods.getId(), LansTools.getEnterPriseId());
             if (suggestSupplier != null) {
                 item.setGoodsSource(suggestSupplier.getGoodsSource());
@@ -692,6 +706,7 @@ public class GoodsController {
 
     /**
      * 查找的是当前企业下销售的货品
+     *
      * @param goodsName
      * @return
      */
@@ -705,22 +720,21 @@ public class GoodsController {
 //        Dept dept_jgzx = deptService.getByType(DeptType.ProcessingCenter, LansTools.getEnterPriseId()).get(0);
         //可选加工中心和配送中心的仓库---货品是互斥的---但不能选门店的
 
-        List<Integer> list_deptIds = deptService.getDeptIdsByTypes( LansTools.getEnterPriseId(),DeptType.PSZX, DeptType.ProcessingCenter);
+        List<Integer> list_deptIds = deptService.getDeptIdsByTypes(LansTools.getEnterPriseId(), DeptType.PSZX, DeptType.ProcessingCenter);
 
         list.forEach(goods -> {
             //计算skus
-            if (goods.isSpuProduct()){
+            if (goods.isSpuProduct()) {
                 List<Goods> list_skus = goodsService.lambdaQuery().eq(Goods::getPid, goods.getId()).list();
-                list_skus.forEach(sku ->{
+                list_skus.forEach(sku -> {
                     bindSaleAttachInvenotryUnit(sku, list_deptIds);
                 });
                 goods.setList_skus(list_skus);
-            }else{
+            } else {
                 bindSaleAttachInvenotryUnit(goods, list_deptIds);
             }
 
         });
-
 
 
         return Result.success(list);
@@ -734,16 +748,16 @@ public class GoodsController {
         goods.setUnit_base(unit.getName());
 
         List<InventoryItems> list_inventory_items = inventoryItemsService.getByGoodsAndDeptIds(goods.getId(), list_deptIds);
-        if (!list_inventory_items.isEmpty()){
+        if (!list_inventory_items.isEmpty()) {
             String count = list_inventory_items.get(0).getCount();
-            goods.setInventoryCount( count);
+            goods.setInventoryCount(count);
         }
 
 //        goods.setSaleType(SaleTypes.CCP);
 
         //需要携带上他的销售配件
         List<GoodsSaleAttach> list_attach_goods = goodsSaleAttachService.lambdaQuery().eq(GoodsSaleAttach::getSaleGoodsId, goods.getId()).list();
-        if (!list_attach_goods.isEmpty()){
+        if (!list_attach_goods.isEmpty()) {
 //                long l = System.currentTimeMillis();
 //                goods.setTempId( l);
             ArrayList<Goods> list_sale_attach_goods = new ArrayList<>();
@@ -767,9 +781,9 @@ public class GoodsController {
 
                 //库存量计算
                 List<InventoryItems> list_inventory_items2 = inventoryItemsService.getByGoodsAndDeptIds(goods_attach.getId(), list_deptIds);
-                if (!list_inventory_items2.isEmpty()){
+                if (!list_inventory_items2.isEmpty()) {
                     String count = list_inventory_items2.get(0).getCount();
-                    goods_attach.setInventoryCount( count);
+                    goods_attach.setInventoryCount(count);
                 }
                 list_sale_attach_goods.add(goods_attach);
             }

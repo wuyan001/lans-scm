@@ -13,7 +13,7 @@ defineOptions({
 const router = useRouter();
 const route = useRoute();
 
-const { columns, loading, list_data, submit, order, onSearch } = useDetailHooks();
+const { columns, loading, list_data, order, onSearch } = useDetailHooks();
 
 const multiTags = computed(() => {
   return useMultiTagsStoreHook()?.multiTags;
@@ -34,16 +34,6 @@ const closepage = () => {
 };
 
 const tableRef = ref();
-const dialogVisible = ref(false);
-const submitDialog = () => {
-  ElMessageBox.confirm("确认完成出库吗?", "提示", {
-    confirmButtonText: "确认",
-    cancelButtonText: "取消",
-    type: "warning"
-  }).then(() => {
-    submit();
-  });
-};
 </script>
 
 <template>
@@ -72,12 +62,6 @@ const submitDialog = () => {
       </el-row>
     </el-card>
     <PureTableBar style="width: 80%" title="出库明细" :columns="columns" ::tableRef="tableRef" @refresh="onSearch">
-      <!--      <template #buttons>-->
-      <!--        <el-button v-if="order.outboundTime == null" type="primary" size="small" plain @click="submitDialog"-->
-      <!--          >出库-->
-      <!--        </el-button>-->
-      <!--        <el-button v-else type="primary" link size="small">已出库</el-button>-->
-      <!--      </template>-->
       <template v-slot="{ size, dynamicColumns }">
         <pure-table
           :ref="tableRef"

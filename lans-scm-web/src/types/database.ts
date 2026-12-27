@@ -26,6 +26,7 @@ interface OrderInterface {
   updateBy: string;
   shipped: boolean;
   deptName: string;
+  orderChukuId: number;
   createBy: string;
   type: number;
   uid: number;
@@ -72,6 +73,63 @@ interface OrderItemType {
   orderCountEditing: boolean;
   inventoryItems: any;
   inventoryId: number;
+}
+
+interface OrdersPick {
+  id: number;
+  code: string;
+  count: string;
+  createTime: string;
+  createBy: string;
+  updateTime: string;
+  uid: number;
+  deptId: number;
+  mdId: number;
+  deptName: string;
+  ps: string;
+  state: number;
+  orderChukuId: number;
+  enterpriseId: number;
+  mdName: string;
+  address: string;
+  list_items: OrderItemPick[];
+}
+
+interface OrderItemPick {
+  id: number;
+  orderId: number;
+  goodsId: number;
+  goodsName: string;
+  goodsSpec: string;
+  goodsCode: string;
+  unit: string;
+  orderCount: string;
+  actualCount: string;
+  returnCount: string;
+  canReturnCount?: string;
+  mdId: number;
+  enterpriseId: number;
+  updateTime: string;
+  inventoryItems: any;
+  storeCount: string;
+  image64?: string;
+}
+
+interface OrderItemPickReturn {
+  id: number;
+  orderId: number;
+  orderItemId: number;
+  goodsId: number;
+  goodsName: string;
+  goodsSpec: string;
+  goodsCode: string;
+  unit: string;
+  count: string;
+  ps: string;
+  mdId: number;
+  enterpriseId: number;
+  createTime: string;
+  createBy: string;
 }
 
 interface SupplierBean {
@@ -142,4 +200,16 @@ interface CgTemplate {
   ps: string;
 }
 
-export type { DeptInterface, OrderInterface, OrderItemType, SupplierBean, UserBean, CgTemplate, XyOrder, XyItem };
+export type {
+  DeptInterface,
+  OrderInterface,
+  OrderItemType,
+  OrdersPick,
+  OrderItemPick,
+  OrderItemPickReturn,
+  SupplierBean,
+  UserBean,
+  CgTemplate,
+  XyOrder,
+  XyItem
+};

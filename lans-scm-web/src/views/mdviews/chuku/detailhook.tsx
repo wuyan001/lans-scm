@@ -1,17 +1,15 @@
-import { onMounted, ref } from "vue";
-import { useUserStore } from "@/store/modules/user";
+import { computed, onMounted, ref } from "vue";
 import { useDetail } from "@/utils/routerskip";
-import { http_get_array, http_post } from "@/api/system";
-import { message } from "@/utils/message";
+import { http_get_array } from "@/api/system";
+import { InventoryFlowType } from "@/utils/Common";
 export function useHook() {
   const loading = ref(false);
-  const list_data = ref([]);
   const order = ref<any>({});
 
   const { initToDetail, getParameter } = useDetail();
   initToDetail("params");
   const orderId = getParameter.orderId;
-  const columns: TableColumnList = [
+  const allColumns: TableColumnList = [
     {
       type: "index",
       label: "序号"
@@ -59,6 +57,14 @@ export function useHook() {
       prop: "tempStoreCount"
     }
   ];
+  //领料单不管理价格且无称重单位---隐藏订货价格与称重单位列
+  const columns = computed<TableColumnList>(() =>
+    allColumns.filter(col => {
+      if (order.value?.type != InventoryFlowType.PICK) return true;
+      const prop = (col as any).prop;
+      return prop != "orderItem.goodsPrice" && prop != "orderItem.unitWeight";
+    })
+  );
 
   onMounted(() => {
     onSearch();
@@ -67,6 +73,14 @@ export function useHook() {
     loading.value = true;
     const { data } = await http_get_array("/mdview/chuku/getById", { orderChukuId: orderId });
     order.value = data;
+    if (data && data.type == InventoryFlowType.PICK) {
+      //领料出库---详单取 pickItem
+      (data.list_items || []).forEach(item => {
+        if (!item.orderItem && item.pickItem) {
+          item.orderItem = item.pickItem;
+        }
+      });
+    }
     loading.value = false;
   };
 

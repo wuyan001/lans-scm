@@ -74,7 +74,6 @@ const getSummaries = param => {
           :summary-method="getSummaries"
           size="small"
           :data="order.list_items"
-          :paginationSmall="true"
           :header-row-style="{
             background: 'var(--el-table-row-hover-bg-color)',
             color: 'var(--el-text-color-primary)'

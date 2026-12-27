@@ -29,11 +29,21 @@ public class OrdersSaleOutinv {
     @TableField(value = "code")
     private String code;
 
-    @TableField(value = "orderSaleIds")
-    private String orderSaleIds;
+//    @TableField(value = "orderSaleIds")
+//    private String orderSaleIds;
+//
+//    @TableField(value = "orderSaleCodes")
+//    private String orderSaleCodes;
 
-    @TableField(value = "orderSaleCodes")
-    private String orderSaleCodes;
+
+    @TableField(value = "orderSaleId")
+    private Long orderSaleId;
+
+    @TableField(value = "orderSaleCode")
+    private String orderSaleCode;
+
+
+
 
     @TableField(value = "customerId")
     private Integer customerId;
@@ -104,6 +114,12 @@ public class OrdersSaleOutinv {
      */
     @TableField(value = "countTotal")
     private Long countTotal;
+
+    /**
+     * 退货数量(累计,产成品口径)
+     */
+    @TableField(value = "returnCount")
+    private BigDecimal returnCount = BigDecimal.ZERO;
 
 
     /**

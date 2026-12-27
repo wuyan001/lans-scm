@@ -206,6 +206,12 @@ public class OrdersSale {
     @TableField(value = "executeState")
     private Integer executeState = OrderExecuteState.NOT;
 
+    /**
+     * 退货数量(累计)
+     */
+    @TableField(value = "returnCount")
+    private BigDecimal returnCount = BigDecimal.ZERO;
+
 
     /**
      * 未出库,部分出库,已出库---出库结束

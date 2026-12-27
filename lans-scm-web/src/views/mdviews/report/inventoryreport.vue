@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { ref } from "vue";
 import { useInventoryHook } from "./hooks/inventoryhook";
 import { PureTableBar } from "@/components/RePureTableBar";
 defineOptions({
   name: "InventoryReport"
 });
+const ref_table = ref();
 const { loading, list_data, columns, formdata, onSearch } = useInventoryHook();
 </script>
 

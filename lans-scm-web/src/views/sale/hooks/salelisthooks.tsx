@@ -54,6 +54,12 @@ export function useHook() {
       align: "center"
     },
     {
+      label: "退货数量",
+      slot: "returnCount",
+      width: 110,
+      align: "center"
+    },
+    {
       label: "订单金额",
       prop: "sum",
       sortable: true,
@@ -127,12 +133,12 @@ export function useHook() {
     pageSize: 100,
     pageSizes: [100, 150, 200, 300],
     total: 0,
-    small: true
+    size: "small"
   });
 
   const loading = ref(false);
-  const start_date = dayjs().add(-1, "month").format("YYYY-MM-DD");
-  const end_date = dayjs().format("YYYY-MM-DD");
+  const start_date = dayjs().startOf("month").format("YYYY-MM-DD");
+  const end_date = dayjs().endOf("month").format("YYYY-MM-DD");
   const form = reactive({
     date: [start_date, end_date] as [string, string],
     custName: "",

@@ -85,8 +85,7 @@ const exportExcel = () => {
       row-key="id"
       size="small"
       :data="filterTableData.reverse()"
-      :columns="columns"
-      :paginationSmall="true">
+      :columns="columns">
       <template #operation="{ row, size }">
         <el-button class="reset-margin" link type="primary" size="small" @click="openFlowerDialog(row)">
           流水

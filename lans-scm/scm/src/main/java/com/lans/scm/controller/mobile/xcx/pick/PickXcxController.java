@@ -11,7 +11,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("xcx/pick")
@@ -20,6 +22,10 @@ public class PickXcxController {
     RoleService roleService;
     @Autowired
     OrderService orderService;
+    @Autowired
+    OrdersPickService ordersPickService;
+    @Autowired
+    OrderItemPickService orderItemPickService;
     @Autowired
     UserService userService;
     @Autowired
@@ -34,37 +40,41 @@ public class PickXcxController {
     @GetMapping("/getOrders")
     public Result getOrders(int uid) {
 
-        List<Order> list = new ArrayList<>();
+        List<OrdersPick> list = new ArrayList<>();
 
         //判断是档口还是厨师长
         if (roleService.isRoleByUid(uid, RoleTags.DKDHY)) {
             //档口
-            list = orderService.list(new QueryWrapper<Order>()
+            list = ordersPickService.list(new QueryWrapper<OrdersPick>()
                     .eq("uid", uid)
-                    .eq("type", OrderType.PICK)
                     .orderByDesc("id")
                     .last("limit 8"));
         } else if (roleService.isRoleByUid(uid, RoleTags.CSZ)) {
             //获取当前用户的门店
             User user = userService.getById(uid);
             //1.获取当前门店下的单据
-            list = orderService.list(new QueryWrapper<Order>()
+            list = ordersPickService.list(new QueryWrapper<OrdersPick>()
                     .eq("mdId", user.getDeptId())
-                    .eq("type", OrderType.PICK)
                     .orderByDesc("id").last("limit 8"));
         }
-        //计算金额与状态
-        list.forEach(order -> {
-            List<OrderItem> list_items = orderItemService.list(new QueryWrapper<OrderItem>().eq("orderId", order.getId()));
-            String totalMoney = orderItemService.calTotalMoney(list_items);
-//            long count_weight = list_items.stream().filter(item -> item.getState() == OrderItemState.WEIGHTDJ || item.getState() == OrderItemState.WEIGHTBACKDJ).count();
-            long count_weight_back = list_items.stream().filter(item -> item.getState() == OrderItemState.WEIGHTBACKDJ).count();
-            //有几个已下发，有几个已验收
-            order.setSum(totalMoney);
-//            order.setCount_weight(count_weight);
-            order.setCount_weight_back(count_weight_back);
-        });
         return Result.success(list);
+    }
+
+    /**
+     * 领料单详情
+     */
+    @GetMapping("/getById")
+    public Result getById(Long orderId) {
+        if (orderId == null) {
+            return Result.error("领料单id不能为空");
+        }
+        OrdersPick order = ordersPickService.getById(orderId);
+        if (order == null) {
+            return Result.error("领料单不存在");
+        }
+        List<OrderItemPick> list_items = orderItemPickService.list(new QueryWrapper<OrderItemPick>().eq("orderId", orderId));
+        order.setList_items(list_items);
+        return Result.success(order);
     }
 
 
@@ -208,6 +218,19 @@ public class PickXcxController {
             wrapper.like("goodsTypePath", cate1_id + ","+cate2_id);
         }
 
+//        List<Integer> list_goodsTypeIds = new ArrayList<>();
+//        if (cate1_id == null && cate2_id == null) { //查询所有商品
+//
+//        } else if (cate1_id != null && cate2_id == null) { //查询二级目录下所有商品
+//            queryGoodsTypeId(cate1_id, list_goodsTypeIds);
+//            wrapper.inSql("goodsTypeId", list_goodsTypeIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
+//        } else { //查询一级下的二级下的商品
+//            queryGoodsTypeId(cate2_id, list_goodsTypeIds);
+//            wrapper.inSql("goodsTypeId", list_goodsTypeIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
+//        }
+
+
+
         //查询第几页数据---每页默认30条数据
         wrapper.last("limit " + (currPage - 1) * pageSize + "," + pageSize);
         List<Goods> list_goods = goodsService.list(wrapper);
@@ -224,17 +247,74 @@ public class PickXcxController {
 
     @PostMapping("/saveOrUpdate")
     @Transactional
-    public Result saveOrUpdate(@RequestBody Order order) {
-        //1.判断单据是增加还是修改
-        boolean isAdd = order.getId() == null || order.getId() == 0;
-        orderService.saveOrUpdate(order);
-        order.getList_items().forEach(item ->{
+    public Result saveOrUpdate(@RequestBody OrdersPick order) {
+        List<OrderItemPick> list_items = order.getList_items() == null ? new ArrayList<>() : order.getList_items();
+        order.setCount(list_items.size() + "");
+        ordersPickService.saveOrUpdate(order);
+        for (OrderItemPick item : list_items) {
             item.setOrderId(order.getId());
-            item.setOrderType(order.getType());
-            item.setUpdateTime(null);
-        });
-        orderItemService.saveOrUpdateBatch(order.getList_items());
+            item.setMdId(order.getMdId() == null ? null : order.getMdId().intValue());
+            item.setEnterpriseId(order.getEnterpriseId());
+            item.setUpdateTime(new Date());
+        }
+        orderItemPickService.saveOrUpdateBatch(list_items);
         return Result.success();
+    }
+
+    /**
+     * 修改领料详单的申请数量：申请量为0则删除该详单并同步单头条目数
+     */
+    @PostMapping("/updateOrderItem")
+    @Transactional
+    public Result updateOrderItem(@RequestBody OrderItemPick item) {
+        if (item.getId() == null) {
+            return Result.error("领料详单id不能为空");
+        }
+        OrderItemPick item_local = orderItemPickService.getById(item.getId());
+        if (item_local == null) {
+            return Result.error("领料详单不存在");
+        }
+        OrdersPick order = ordersPickService.getById(item_local.getOrderId());
+        if (order != null && order.getOrderChukuId() != null) {
+            return Result.error("该领料单已经出库，无法修改");
+        }
+        if (StrUtil.isEmptyIfStr(item.getOrderCount())) {
+            return Result.error("申请数量不能为空");
+        }
+        BigDecimal orderCount;
+        try {
+            orderCount = new BigDecimal(item.getOrderCount().trim());
+        } catch (NumberFormatException e) {
+            return Result.error("申请数量格式不正确");
+        }
+        if (orderCount.compareTo(BigDecimal.ZERO) <= 0) {
+            orderItemPickService.removeById(item.getId());
+        } else {
+            orderItemPickService.lambdaUpdate()
+                    .eq(OrderItemPick::getId, item.getId())
+                    .set(OrderItemPick::getOrderCount, item.getOrderCount().trim())
+                    .set(OrderItemPick::getUpdateTime, new Date())
+                    .update();
+        }
+        if (order != null) {
+            long count = orderItemPickService.count(new QueryWrapper<OrderItemPick>().eq("orderId", order.getId()));
+            ordersPickService.lambdaUpdate()
+                    .eq(OrdersPick::getId, order.getId())
+                    .set(OrdersPick::getCount, count + "")
+                    .update();
+        }
+        return Result.success();
+    }
+
+    //查询子类
+    public void queryGoodsTypeId(Integer goodsTypeId, List<Integer> list_goodsTypeIds) {
+        list_goodsTypeIds.add(goodsTypeId);
+        if (goodsTypeId != 0) {
+            List<Integer> list_parentIds = goodstypeService.getIdsByParentId(goodsTypeId);
+            list_parentIds.forEach(item -> {
+                queryGoodsTypeId(item, list_goodsTypeIds);
+            });
+        }
     }
 }
 

@@ -4,6 +4,7 @@ import { getList } from "@/api/system";
 import type { FormRules } from "element-plus";
 import { ElTree } from "element-plus";
 import { checkMobile } from "@/utils/formValidate";
+import { EnterpriseType, list_enterprise_types } from "@/utils/Common";
 
 interface FormItemProps {
   id: number;
@@ -15,6 +16,7 @@ interface FormItemProps {
   account: string;
   password: string;
   ps: string;
+  enterpriseType: number;
 }
 
 interface FormProps {
@@ -32,7 +34,8 @@ const props = withDefaults(defineProps<FormProps>(), {
     expireTime: "",
     account: "",
     password: "",
-    ps: ""
+    ps: "",
+    enterpriseType: EnterpriseType.CANYIN
   })
 });
 const formRules = reactive<FormRules>({
@@ -49,7 +52,8 @@ const formRules = reactive<FormRules>({
     }
   ],
   account: [{ required: true, message: "请输入账号", trigger: "blur" }],
-  password: [{ required: true, message: "请输入密码", trigger: "blur" }]
+  password: [{ required: true, message: "请输入密码", trigger: "blur" }],
+  enterpriseType: [{ required: true, message: "请选择所属行业", trigger: "change" }]
 });
 const ruleFormRef = ref();
 const newFormInline = ref(props.formInline);
@@ -93,13 +97,31 @@ defineExpose({ getRef });
       </el-col>
     </el-row>
 
-    <el-form-item label="到期时间" prop="expireTime">
-      <el-date-picker
-        v-model="newFormInline.expireTime"
-        type="datetime"
-        placeholder="选择日期"
-        value-format="YYYY-MM-DD HH:mm:ss" />
-    </el-form-item>
+    <el-row>
+      <el-col :span="12">
+        <el-form-item label="到期时间" prop="expireTime">
+          <el-date-picker
+            v-model="newFormInline.expireTime"
+            type="datetime"
+            placeholder="选择日期"
+            value-format="YYYY-MM-DD HH:mm:ss" />
+        </el-form-item>
+      </el-col>
+      <el-col :span="12">
+        <el-form-item label="所属行业" prop="enterpriseType">
+          <el-select
+            v-model="newFormInline.enterpriseType"
+            placeholder="请选择所属行业"
+            style="width: 100%">
+            <el-option
+              v-for="item in list_enterprise_types"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value" />
+          </el-select>
+        </el-form-item>
+      </el-col>
+    </el-row>
 
     <el-form-item label="备注">
       <el-input v-model="newFormInline.ps" clearable placeholder="请输入备注" />

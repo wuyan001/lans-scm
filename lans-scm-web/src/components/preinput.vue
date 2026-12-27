@@ -46,8 +46,11 @@ const handleInput = (e: Event) => {
           :value="modelValue"
           type="text"
           class="search-input"
+          :title="modelValue"
           :placeholder="hintText"
           :readonly="!edited"
+          :tabindex="edited ? undefined : -1"
+          :aria-label="title"
           @input="handleInput" />
         <Search
           v-if="computedShowIcon"

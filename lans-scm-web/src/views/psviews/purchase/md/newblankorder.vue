@@ -217,7 +217,7 @@ const seletSupplier = supplierId => {
 
     <div class="h-[1px] bg-blue-400" />
 
-    <PureTableBar :columns="columns" title="采购列表" @refresh="onSearch">
+    <PureTableBar :columns="columns" title="采购列表">
       <template #buttons>
         <el-button type="primary" size="small" plain @click="submit">提交</el-button>
       </template>

@@ -20,7 +20,9 @@ declare module "vue" {
     ElAlert: (typeof import("element-plus"))["ElAlert"];
     ElAside: (typeof import("element-plus"))["ElAside"];
     ElAutocomplete: (typeof import("element-plus"))["ElAutocomplete"];
+    ElAutoResizer: (typeof import("element-plus"))["ElAutoResizer"];
     ElAvatar: (typeof import("element-plus"))["ElAvatar"];
+    ElAvatarGroup: (typeof import("element-plus"))["ElAvatarGroup"];
     ElAnchor: (typeof import("element-plus"))["ElAnchor"];
     ElAnchorLink: (typeof import("element-plus"))["ElAnchorLink"];
     ElBacktop: (typeof import("element-plus"))["ElBacktop"];
@@ -42,10 +44,12 @@ declare module "vue" {
     ElCollapse: (typeof import("element-plus"))["ElCollapse"];
     ElCollapseItem: (typeof import("element-plus"))["ElCollapseItem"];
     ElCollapseTransition: (typeof import("element-plus"))["ElCollapseTransition"];
+    ElColorPickerPanel: (typeof import("element-plus"))["ElColorPickerPanel"];
     ElColorPicker: (typeof import("element-plus"))["ElColorPicker"];
     ElContainer: (typeof import("element-plus"))["ElContainer"];
     ElConfigProvider: (typeof import("element-plus"))["ElConfigProvider"];
     ElDatePicker: (typeof import("element-plus"))["ElDatePicker"];
+    ElDatePickerPanel: (typeof import("element-plus"))["ElDatePickerPanel"];
     ElDialog: (typeof import("element-plus"))["ElDialog"];
     ElDivider: (typeof import("element-plus"))["ElDivider"];
     ElDrawer: (typeof import("element-plus"))["ElDrawer"];
@@ -62,6 +66,8 @@ declare module "vue" {
     ElImageViewer: (typeof import("element-plus"))["ElImageViewer"];
     ElInput: (typeof import("element-plus"))["ElInput"];
     ElInputNumber: (typeof import("element-plus"))["ElInputNumber"];
+    ElInputTag: (typeof import("element-plus"))["ElInputTag"];
+    ElInputOtp: (typeof import("element-plus"))["ElInputOtp"];
     ElLink: (typeof import("element-plus"))["ElLink"];
     ElMain: (typeof import("element-plus"))["ElMain"];
     ElMenu: (typeof import("element-plus"))["ElMenu"];
@@ -107,6 +113,7 @@ declare module "vue" {
     ElSkeleton: (typeof import("element-plus"))["ElSkeleton"];
     ElSkeletonItem: (typeof import("element-plus"))["ElSkeletonItem"];
     ElStatistic: (typeof import("element-plus"))["ElStatistic"];
+    ElCountdown: (typeof import("element-plus"))["ElCountdown"];
     ElCheckTag: (typeof import("element-plus"))["ElCheckTag"];
     ElDescriptions: (typeof import("element-plus"))["ElDescriptions"];
     ElDescriptionsItem: (typeof import("element-plus"))["ElDescriptionsItem"];
@@ -115,6 +122,10 @@ declare module "vue" {
     ElWatermark: (typeof import("element-plus"))["ElWatermark"];
     ElTour: (typeof import("element-plus"))["ElTour"];
     ElTourStep: (typeof import("element-plus"))["ElTourStep"];
+    ElSegmented: (typeof import("element-plus"))["ElSegmented"];
+    ElMention: (typeof import("element-plus"))["ElMention"];
+    ElSplitter: (typeof import("element-plus"))["ElSplitter"];
+    ElSplitterPanel: (typeof import("element-plus"))["ElSplitterPanel"];
   }
 
   interface ComponentCustomProperties {

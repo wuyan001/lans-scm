@@ -711,7 +711,7 @@ const removeSelect = value => {
                         v-for="item2 in item.values"
                         :key="item2.id"
                         size="small"
-                        :label="item2.id"
+                        :value="item2.id"
                         class="w-24 flex-shrink-0"
                         @click.prevent="removeSelect(item2)">
                         {{ item2.text }}

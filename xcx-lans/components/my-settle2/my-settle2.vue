@@ -1,8 +1,8 @@
 <template>
 	<view class="container">
 	    <view class="title">
-			<text>合计:&emsp;</text>
-			<text class="price"> ¥{{money.toFixed(1)||'0.00'}}</text>
+			<text>品类数量:&emsp;</text>
+			<text class="price">{{count_goods}}</text>
 			
 			<view class="jiesuan" @click="submit">
 				<image   style="width: 30px;height: 30px;margin-right: 14px;" src="@/static/icon_cart.png" mode=""></image>
@@ -20,7 +20,7 @@ import { storeToRefs } from "pinia";
 import {ref,defineProps} from "vue"
 // import { OrderType } from '@/utils/commonutils';
 const cartStore = useCartStore()
-const {count_goods,money} =storeToRefs(cartStore)
+const {count_goods} =storeToRefs(cartStore)
 
 // const props = defineProps({
 //     orderType:{

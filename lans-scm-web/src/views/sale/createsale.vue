@@ -221,7 +221,7 @@ const seletCustomer = customerId => {
 
     <div class="h-[1px] bg-blue-400" />
 
-    <PureTableBar :columns="columns" title="销售列表" @refresh="onSearch">
+    <PureTableBar :columns="columns" title="销售列表">
       <template #title>
         <div class="font-bold">
           <span class="text-blue-500 border-b-blue-500 border-b-2 pb-[4px]">销售列表</span>

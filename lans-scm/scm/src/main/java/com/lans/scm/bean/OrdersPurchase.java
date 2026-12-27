@@ -8,6 +8,7 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.lans.scm.common.DeliveryType;
+import com.lans.scm.common.PayState;
 import com.lans.scm.common.PurchaseType;
 import lombok.Data;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -97,6 +98,18 @@ public class OrdersPurchase {
 
     @TableField(value = "orderReconcileId")
     private Long orderReconcileId;
+
+    /**
+     * 付款状态:0未付款,1部分付款,2已付款
+     */
+    @TableField(value = "payState")
+    private int payState = PayState.UNPAID;
+
+    /**
+     * 累计已付金额(采购验收单)
+     */
+    @TableField(value = "paidSum")
+    private BigDecimal paidSum = BigDecimal.ZERO;
 
 
 

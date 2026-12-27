@@ -35,7 +35,7 @@ export const cdn = importToCDN({
       name: "element-plus",
       var: "ElementPlus",
       path: "index.full.min.js",
-      css: "index.min.css"
+      css: "index.css"
     },
     {
       name: "axios",

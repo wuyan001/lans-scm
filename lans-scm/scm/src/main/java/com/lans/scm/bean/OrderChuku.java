@@ -84,7 +84,7 @@ public class OrderChuku implements Serializable {
 
 
     @TableField(exist = false)
-    private Order orderPick;
+    private OrdersPick orderPick;
 
     @TableField(exist = false)
     private String sum;

@@ -43,6 +43,7 @@ export type userType = {
   isRemembered?: boolean;
   loginDay?: number;
   enterpriseId?: number;
+  enterpriseType?: number;
   uid?: number;
   mdId?: number;
   deptId?: number;

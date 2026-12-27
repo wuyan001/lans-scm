@@ -32,7 +32,7 @@
 			<!-- 右边商品 -->
 			<scroll-view scroll-y="true" class="cate_right" @scrolltolower="toBottom">
 				<block v-for="(goods, i) in list_goods" :key="goods.id">
-					<my-goods :goods="goods" :show-num="true" @num-change="numchange"></my-goods>
+					<my-goods :goods="goods" :show-num="true" :show-price="false" @num-change="numchange"></my-goods>
 				</block>
 			</scroll-view>
 		</view>
