@@ -139,6 +139,11 @@ public class ServiceOrderController {
         return latest(orderService.correct(request));
     }
 
+    @PostMapping("/voidOrder")
+    public Result voidOrder(@RequestBody NoteRequest request) {
+        return latest(orderService.voidOrder(request));
+    }
+
     @GetMapping("/searchDocs")
     public Result searchDocs(@RequestParam ServiceDocType docType, String keyword) {
         return Result.success(docService.searchDocs(docType, keyword));

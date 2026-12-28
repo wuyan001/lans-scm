@@ -4,7 +4,9 @@
  */
 import type { RecordAction, ReturnNode, ServiceOrder, ServiceRecord, ServiceType, DocType } from "@/api/servicedesk";
 
-export const STATUS_NAME = { PROCESSING: "处理中", SUMMARIZING: "待总结", CLOSED: "已关闭" } as const;
+export const STATUS_NAME = { PROCESSING: "处理中", SUMMARIZING: "待总结", CLOSED: "已关闭", VOIDED: "已作废" } as const;
+/** 还在办的工单:没有关闭,也没有作废 */
+export const isOpen = (o: ServiceOrder) => o.status === "PROCESSING" || o.status === "SUMMARIZING";
 export const TYPE_NAME: Record<ServiceType, string> = {
   KNOWLEDGE: "知识和技术服务",
   REPAIR: "产品诊断维修",
@@ -133,6 +135,7 @@ export interface Step {
 
 export function nextStep(o: ServiceOrder): Step {
   const today = todayText();
+  if (o.status === "VOIDED") return { action: null, label: "已作废", icon: "ban", hint: "", tone: "mute" };
   if (o.status === "CLOSED")
     return {
       action: null,
@@ -186,9 +189,9 @@ export function nextStep(o: ServiceOrder): Step {
   return { action: "finish", label: "处理完成", icon: "circle-check", hint: "", tone: "mute", then: "填写总结" };
 }
 
-/** 0 超期未寄，1 今天到期，其他 2,已关闭 3 */
+/** 0 超期未寄，1 今天到期，其他 2,已关闭和已作废 3 */
 export function urgency(o: ServiceOrder) {
-  if (o.status === "CLOSED") return 3;
+  if (!isOpen(o)) return 3;
   if (o.status !== "PROCESSING" || !shipPending(o)) return 2;
   const d = dayDiff(o.shipDueDate, todayText());
   return d > 0 ? 0 : d === 0 ? 1 : 2;
@@ -237,6 +240,7 @@ export const ACTION_NAME: Record<RecordAction, string> = {
   SUMMARY: "暂存总结",
   CLOSE: "关闭服务",
   CORRECT: "追加更正",
+  VOID_ORDER: "作废工单",
   LINK_DOC: "关联单据",
   UNLINK_DOC: "撤销关联"
 };

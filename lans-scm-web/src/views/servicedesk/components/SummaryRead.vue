@@ -23,6 +23,7 @@ const STAT_FIELD = {
   statCalibration: "需要校准",
   statRepair: "需要维修"
 };
+/* 更正成空的字段整行不显示,处理记录里看得到改前的值 */
 const stats = computed(() => STATS.filter(([key]) => order.value[key]).map(([, label]) => label));
 const statsCorrected = computed(() => STATS.some(([key]) => corrected.value.has(STAT_FIELD[key])));
 const hasFee = computed(() => order.value.feeAmount !== null && order.value.feeAmount !== undefined);
@@ -49,11 +50,17 @@ const empty = computed(() => {
     <dl class="kv wide">
       <div v-if="order.faultCause">
         <dt>故障原因</dt>
-        <dd>{{ order.faultCause }}</dd>
+        <dd>
+          {{ order.faultCause }}
+          <span v-if="corrected.has('故障原因')" class="hint">已更正</span>
+        </dd>
       </div>
       <div v-if="order.summary">
         <dt>总结</dt>
-        <dd style="white-space: pre-wrap">{{ order.summary }}</dd>
+        <dd>
+          <span style="white-space: pre-wrap">{{ order.summary }}</span>
+          <span v-if="corrected.has('总结')" class="hint">已更正</span>
+        </dd>
       </div>
       <div v-if="order.tagName">
         <dt>问题标签</dt>
@@ -75,18 +82,25 @@ const empty = computed(() => {
       </div>
       <div v-if="order.warranty">
         <dt>保修</dt>
-        <dd>{{ WARRANTY_NAME[order.warranty] }}</dd>
+        <dd>
+          {{ WARRANTY_NAME[order.warranty] }}
+          <span v-if="corrected.has('保修')" class="hint">已更正</span>
+        </dd>
       </div>
       <div v-if="hasFee">
         <dt>费用</dt>
         <dd>
           <span class="num">{{ Number(order.feeAmount).toFixed(2) }}</span>
           元
+          <span v-if="corrected.has('费用')" class="hint">已更正</span>
         </dd>
       </div>
       <div v-if="order.feeRemark">
         <dt>费用说明</dt>
-        <dd>{{ order.feeRemark }}</dd>
+        <dd>
+          {{ order.feeRemark }}
+          <span v-if="corrected.has('费用说明')" class="hint">已更正</span>
+        </dd>
       </div>
     </dl>
   </section>

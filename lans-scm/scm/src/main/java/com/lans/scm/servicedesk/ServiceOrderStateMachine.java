@@ -19,7 +19,10 @@ public final class ServiceOrderStateMachine {
     public enum ActorRule {
         MEMBER("有工单菜单的人"),
         ASSIGNEE("责任人"),
-        ASSIGNEE_OR_ADMIN("责任人或管理员");
+        ASSIGNEE_OR_ADMIN("责任人或管理员"),
+        /**已关闭的工单只限管理员*/
+        ASSIGNEE_OR_ADMIN_UNTIL_CLOSED("责任人或管理员（已关闭的工单只限管理员）"),
+        ADMIN("管理员");
 
         final String label;
 
@@ -32,6 +35,9 @@ public final class ServiceOrderStateMachine {
                 case MEMBER -> true;
                 case ASSIGNEE -> isAssignee(actor, order);
                 case ASSIGNEE_OR_ADMIN -> actor.admin() || isAssignee(actor, order);
+                case ASSIGNEE_OR_ADMIN_UNTIL_CLOSED ->
+                        actor.admin() || order.getStatus() != CLOSED && isAssignee(actor, order);
+                case ADMIN -> actor.admin();
             };
         }
 
@@ -128,8 +134,11 @@ public final class ServiceOrderStateMachine {
         rule(SUMMARY, summarizing, ActorRule.ASSIGNEE, Precondition.NONE, null);
         rule(CLOSE, summarizing, ActorRule.ASSIGNEE, Precondition.NONE, CLOSED);
         rule(CORRECT, EnumSet.of(CLOSED), ActorRule.ASSIGNEE_OR_ADMIN, Precondition.NONE, null);
+        rule(VOID_ORDER, EnumSet.of(PROCESSING, SUMMARIZING, CLOSED), ActorRule.ADMIN, Precondition.NOTHING_OPEN, VOIDED);
         rule(LINK_DOC, open, ActorRule.ASSIGNEE_OR_ADMIN, Precondition.NONE, null);
-        rule(UNLINK_DOC, open, ActorRule.ASSIGNEE_OR_ADMIN, Precondition.NONE, null);
+        // 作废前要先撤销关联,已关闭的工单也要能撤
+        rule(UNLINK_DOC, EnumSet.of(PROCESSING, SUMMARIZING, CLOSED), ActorRule.ASSIGNEE_OR_ADMIN_UNTIL_CLOSED,
+                Precondition.NONE, null);
     }
 
     private ServiceOrderStateMachine() {

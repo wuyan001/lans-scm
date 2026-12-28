@@ -79,7 +79,7 @@ function closeText() {
   if (!draft.warranty) missing.push("保修");
   if (draft.feeAmount.trim() === "") missing.push("费用");
   const base =
-    "关闭后不能退回处理，总结、故障原因、费用和保修不能再改。之后只能用“追加更正”补充说明、更正问题标签和统计项。";
+    "关闭后不能退回处理，也不能直接修改。填错了只能用“追加更正”，其中总结、故障原因、费用和保修由管理员更正。";
   return missing.length ? `${base}还没填：${missing.join("、")}。` : base;
 }
 async function submit(closing: boolean) {

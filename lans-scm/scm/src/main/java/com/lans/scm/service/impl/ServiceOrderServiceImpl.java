@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -35,6 +36,8 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
     ServiceOrderMapper orderMapper;
     @Autowired
     ServiceRecordMapper recordMapper;
+    @Autowired
+    ServiceOrderDocMapper docMapper;
     @Autowired
     ServiceDictMapper dictMapper;
     @Autowired
@@ -388,7 +391,11 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
     public long correct(CorrectRequest request) {
         ServiceActor actor = guard.require(ServiceMenu.ORDER);
         var transition = transitions.begin(ServiceAction.CORRECT, request, actor, null);
-        String content = ServiceText.required(request.content(), "更正内容", LONG);
+        CorrectRequest.Amend amend = request.amend();
+        if (amend != null && !actor.admin()) {
+            throw new ServiceDomainException("只有管理员可以更正故障原因、总结、保修和费用");
+        }
+        String reason = ServiceText.required(request.content(), "更正原因", LONG);
         List<String> images = ServiceImageValidator.validate(request.images());
         ServiceOrder before = transition.before();
         ServiceOrder after = transition.after();
@@ -396,17 +403,48 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
             applyTag(after, request.tagId(), actor);
         }
         applyStats(after, request.statQuality(), request.statTraining(), request.statCalibration(), request.statRepair());
+        if (amend != null) {
+            after.setFaultCause(ServiceText.optional(amend.faultCause(), "故障原因", LONG));
+            after.setSummary(ServiceText.required(amend.summary(), "总结", LONG));
+            after.setWarranty(amend.warranty());
+            after.setFeeAmount(checkFee(amend.feeAmount()));
+            after.setFeeRemark(ServiceText.optional(amend.feeRemark(), "费用说明", 255));
+        }
         ServiceFieldDiff diff = new ServiceFieldDiff()
                 .add("问题标签", before.getTagName(), after.getTagName())
                 .add("质量问题", before.isStatQuality(), after.isStatQuality())
                 .add("培训问题", before.isStatTraining(), after.isStatTraining())
                 .add("需要校准", before.isStatCalibration(), after.isStatCalibration())
                 .add("需要维修", before.isStatRepair(), after.isStatRepair());
+        if (amend != null) {
+            diff.add("故障原因", before.getFaultCause(), after.getFaultCause())
+                    .add("总结", before.getSummary(), after.getSummary())
+                    .add("保修", warrantyLabel(before), warrantyLabel(after))
+                    .add("费用", feeText(before.getFeeAmount()), feeText(after.getFeeAmount()))
+                    .add("费用说明", before.getFeeRemark(), after.getFeeRemark());
+        }
         transitions.commit(transition);
         transitions.addRecord(after, ServiceAction.CORRECT, actor,
-                diff.isEmpty() ? content : content + "\n" + diff, images, r -> {
+                diff.isEmpty() ? reason : reason + "\n" + diff.toJson(), images, r -> {
                 });
         return after.getId();
+    }
+
+    @Override
+    public long voidOrder(NoteRequest request) {
+        ServiceActor actor = guard.require(ServiceMenu.ORDER);
+        var transition = transitions.begin(ServiceAction.VOID_ORDER, request, actor, null);
+        String reason = ServiceText.required(request.content(), "作废原因", LONG);
+        // 并发关联单据会先改工单版本号,下面的 commit 会失败
+        if (docMapper.selectCount(new LambdaQueryWrapper<ServiceOrderDoc>()
+                .eq(ServiceOrderDoc::getEnterpriseId, actor.enterpriseId())
+                .eq(ServiceOrderDoc::getOrderId, request.id())
+                .eq(ServiceOrderDoc::isRevoked, false)) > 0) {
+            throw new ServiceDomainException("请先撤销关联单据，才能作废工单");
+        }
+        transitions.commit(transition);
+        transitions.addRecord(transition, reason);
+        return request.id();
     }
 
     /**
@@ -455,6 +493,15 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
 
     private static String archiveLabel(ServiceOrder order) {
         return order.getCustomerId() == null ? "未关联" : "已关联 #" + order.getCustomerId();
+    }
+
+    private static String warrantyLabel(ServiceOrder order) {
+        return order.getWarranty() == null ? null : order.getWarranty().label;
+    }
+
+    /**库里读出来带两位小数,请求里未必带,统一后再比较*/
+    private static String feeText(BigDecimal fee) {
+        return fee == null ? null : fee.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
 
     private void applyTag(ServiceOrder order, long tagId, ServiceActor actor) {

@@ -6,6 +6,8 @@ import com.lans.scm.service.impl.ServiceOrderServiceImpl;
 import com.lans.scm.service.impl.ServiceOrderTransitions;
 import com.lans.scm.service.impl.ServiceSerialLookup;
 import com.lans.scm.servicedesk.dto.AssignRequest;
+import com.lans.scm.servicedesk.dto.CorrectRequest;
+import com.lans.scm.servicedesk.dto.NoteRequest;
 import com.lans.scm.servicedesk.dto.MeasureRequest;
 import com.lans.scm.servicedesk.dto.OrderForm;
 import com.lans.scm.servicedesk.dto.ReturnNodeRequest;
@@ -18,6 +20,7 @@ import org.mockito.InOrder;
 import org.springframework.beans.BeanUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.function.Consumer;
@@ -37,6 +40,7 @@ class ServiceDeskOrderServiceTest {
     private ServiceDictMapper dictMapper;
     private CustomerMapper customerMapper;
     private UserMapper userMapper;
+    private ServiceOrderDocMapper docMapper;
     private ServiceOrderServiceImpl service;
 
     @BeforeAll
@@ -54,6 +58,7 @@ class ServiceDeskOrderServiceTest {
         dictMapper = mock(ServiceDictMapper.class);
         customerMapper = mock(CustomerMapper.class);
         userMapper = mock(UserMapper.class);
+        docMapper = mock(ServiceOrderDocMapper.class);
 
         service = new ServiceOrderServiceImpl();
         ReflectionTestUtils.setField(service, "guard", guard);
@@ -64,6 +69,7 @@ class ServiceDeskOrderServiceTest {
         ReflectionTestUtils.setField(service, "dictMapper", dictMapper);
         ReflectionTestUtils.setField(service, "customerMapper", customerMapper);
         ReflectionTestUtils.setField(service, "userMapper", userMapper);
+        ReflectionTestUtils.setField(service, "docMapper", docMapper);
 
         when(guard.require(ServiceMenu.ORDER)).thenReturn(ACTOR);
     }
@@ -508,5 +514,108 @@ class ServiceDeskOrderServiceTest {
         assertEquals("发生时间不能晚于当前时间", ex.getMessage());
         verify(transitions, never()).commit(any());
         verify(transitions, never()).addRecord(any(), any(), any());
+    }
+
+    private static ServiceOrder closedOrder() {
+        ServiceOrder order = order(1L, 1002, null);
+        order.setStatus(ServiceOrderStatus.CLOSED);
+        order.setFaultCause("传感器进水");
+        order.setSummary("更换传感器");
+        order.setWarranty(ServiceWarranty.OUT);
+        order.setFeeAmount(new BigDecimal("85.00"));
+        return order;
+    }
+
+    private static CorrectRequest correction(CorrectRequest.Amend amend) {
+        return new CorrectRequest(1L, 0, "费用录错", null, null, null, null, null, null, amend);
+    }
+
+    private ServiceOrderTransitions.Transition arrange(ServiceAction action, Object request, ServiceActor actor,
+                                                       ServiceOrder before) {
+        ServiceOrderTransitions.Transition transition =
+                new ServiceOrderTransitions.Transition(action, actor, before, copy(before));
+        when(transitions.begin(eq(action), eq((com.lans.scm.servicedesk.dto.OrderCommand) request), eq(actor),
+                isNull())).thenReturn(transition);
+        return transition;
+    }
+
+    private String recordedContent(ServiceOrderTransitions.Transition transition) {
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        verify(transitions).addRecord(eq(transition.after()), eq(ServiceAction.CORRECT), any(), content.capture(),
+                anyList(), any());
+        return content.getValue();
+    }
+
+    @Test
+    void adminCorrectionKeepsOldAndNewValuesIncludingLineBreaks() {
+        CorrectRequest request = correction(new CorrectRequest.Amend("传感器进水", "更换传感器\n另换密封圈；复测",
+                ServiceWarranty.IN, new BigDecimal("0"), "保修内免费"));
+        var transition = arrange(ServiceAction.CORRECT, request, ACTOR, closedOrder());
+
+        service.correct(request);
+
+        assertEquals(ServiceWarranty.IN, transition.after().getWarranty());
+        assertEquals("更换传感器\n另换密封圈；复测", transition.after().getSummary());
+        verify(transitions).commit(transition);
+        String[] content = recordedContent(transition).split("\n");
+        assertEquals(2, content.length, "原因一行,改动 JSON 一行");
+        assertEquals("费用录错", content[0]);
+        var changes = com.alibaba.fastjson.JSON.parseArray(content[1]);
+        assertEquals(List.of("总结", "保修", "费用", "费用说明"), changes.stream()
+                .map(c -> ((com.alibaba.fastjson.JSONObject) c).getString("field")).toList());
+        assertEquals("85.00", changes.getJSONObject(2).getString("before"));
+        assertEquals("0.00", changes.getJSONObject(2).getString("after"));
+        assertEquals("更换传感器", changes.getJSONObject(0).getString("before"));
+    }
+
+    @Test
+    void unchangedFeeIsNotRecordedAsAChange() {
+        CorrectRequest request = correction(new CorrectRequest.Amend("传感器进水", "更换传感器",
+                ServiceWarranty.OUT, new BigDecimal("85"), null));
+        var transition = arrange(ServiceAction.CORRECT, request, ACTOR, closedOrder());
+
+        service.correct(request);
+
+        assertEquals("费用录错", recordedContent(transition));
+    }
+
+    @Test
+    void correctionCannotEmptyTheSummary() {
+        CorrectRequest request = correction(new CorrectRequest.Amend(null, "  ", null, null, null));
+        arrange(ServiceAction.CORRECT, request, ACTOR, closedOrder());
+
+        assertThrows(ServiceDomainException.class, () -> service.correct(request));
+        verify(transitions, never()).commit(any());
+    }
+
+    @Test
+    void assigneeWhoIsNotAdminCannotAmendFeeOrSummary() {
+        ServiceActor assignee = new ServiceActor(1002, "陈芳", 9001, false);
+        when(guard.require(ServiceMenu.ORDER)).thenReturn(assignee);
+        CorrectRequest request = correction(new CorrectRequest.Amend(null, "改总结", null, null, null));
+        arrange(ServiceAction.CORRECT, request, assignee, closedOrder());
+
+        ServiceDomainException ex = assertThrows(ServiceDomainException.class, () -> service.correct(request));
+        assertEquals("只有管理员可以更正故障原因、总结、保修和费用", ex.getMessage());
+        verify(transitions, never()).commit(any());
+    }
+
+    @Test
+    void voidOrderNeedsAReasonAndNoActiveDocLink() {
+        NoteRequest blank = new NoteRequest(1L, 0, " ");
+        arrange(ServiceAction.VOID_ORDER, blank, ACTOR, closedOrder());
+        assertThrows(ServiceDomainException.class, () -> service.voidOrder(blank));
+
+        NoteRequest request = new NoteRequest(1L, 0, "客户选错了");
+        var transition = arrange(ServiceAction.VOID_ORDER, request, ACTOR, closedOrder());
+        when(docMapper.selectCount(any())).thenReturn(1L);
+        ServiceDomainException ex = assertThrows(ServiceDomainException.class, () -> service.voidOrder(request));
+        assertEquals("请先撤销关联单据，才能作废工单", ex.getMessage());
+        verify(transitions, never()).commit(any());
+
+        when(docMapper.selectCount(any())).thenReturn(0L);
+        service.voidOrder(request);
+        verify(transitions).commit(transition);
+        verify(transitions).addRecord(transition, "客户选错了");
     }
 }

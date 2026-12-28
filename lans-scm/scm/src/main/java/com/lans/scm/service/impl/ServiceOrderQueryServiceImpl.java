@@ -180,6 +180,11 @@ public class ServiceOrderQueryServiceImpl implements ServiceOrderQueryService {
         return new LambdaQueryWrapper<ServiceOrder>().eq(ServiceOrder::getEnterpriseId, actor.enterpriseId());
     }
 
+    /**不含已作废*/
+    private static LambdaQueryWrapper<ServiceOrder> validOrders(ServiceActor actor) {
+        return enterpriseOrders(actor).ne(ServiceOrder::getStatus, ServiceOrderStatus.VOIDED);
+    }
+
     @Override
     public OrderDetail detail(long id) {
         ServiceActor actor = guard.require(ServiceMenu.ORDER);
@@ -191,10 +196,10 @@ public class ServiceOrderQueryServiceImpl implements ServiceOrderQueryService {
                 .eq(ServiceRecord::getOrderId, id)
                 .orderByAsc(ServiceRecord::getId)));
         detail.setDocs(docService.listLinks(id, actor));
-        detail.setSerialCount(order.getSerialCode() == null ? 0 : orderMapper.selectCount(enterpriseOrders(actor)
+        detail.setSerialCount(order.getSerialCode() == null ? 0 : orderMapper.selectCount(validOrders(actor)
                 .eq(ServiceOrder::getSerialCode, order.getSerialCode())
                 .ne(ServiceOrder::getId, id)));
-        detail.setCustomerCount(orderMapper.selectCount(sameCustomer(enterpriseOrders(actor),
+        detail.setCustomerCount(orderMapper.selectCount(sameCustomer(validOrders(actor),
                 order.getCustomerId(), order.getCustomerName())
                 .ne(ServiceOrder::getId, id)));
         detail.setCanOperate(ServiceOrderStateMachine.permits(ServiceAction.PROCESS, order, actor));
@@ -239,7 +244,7 @@ public class ServiceOrderQueryServiceImpl implements ServiceOrderQueryService {
             return new SerialInfo(normalized, null, null, 0, List.of());
         }
         TaskSerialProduct product = serialLookup.findUnique(serialCode, normalized, actor.enterpriseId());
-        List<ServiceOrder> orders = orderMapper.selectList(enterpriseOrders(actor)
+        List<ServiceOrder> orders = orderMapper.selectList(validOrders(actor)
                 .eq(ServiceOrder::getSerialCode, normalized)
                 .orderByDesc(ServiceOrder::getId));
         List<SerialInfo.OpenOrder> open = orders.stream()
@@ -282,7 +287,7 @@ public class ServiceOrderQueryServiceImpl implements ServiceOrderQueryService {
     @Override
     public List<ServiceOrder> history(String serialCode, Integer customerId, String customerName, Long excludeId) {
         ServiceActor actor = guard.require(ServiceMenu.ORDER);
-        LambdaQueryWrapper<ServiceOrder> wrapper = enterpriseOrders(actor)
+        LambdaQueryWrapper<ServiceOrder> wrapper = validOrders(actor)
                 .ne(excludeId != null, ServiceOrder::getId, excludeId)
                 .orderByDesc(ServiceOrder::getId)
                 .last("LIMIT " + OPTION_LIMIT);

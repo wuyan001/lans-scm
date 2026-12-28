@@ -3,16 +3,14 @@ import { computed, ref } from "vue";
 import ServiceIcon from "./ServiceIcon.vue";
 import CopyButton from "./CopyButton.vue";
 import { useOrder } from "../utils/orderContext";
-import { WARRANTY_NAME } from "../utils/domain";
+import { WARRANTY_NAME, isOpen } from "../utils/domain";
 
 const emit = defineEmits<{ edit: [] }>();
 const { order, assignee } = useOrder();
 const open = ref(false);
-const editable = computed(() => assignee.value && order.value.status !== "CLOSED");
+const editable = computed(() => assignee.value && isOpen(order.value));
 /* 待总结且自己有总结表单时，保修在表单里填 */
-const showWarranty = computed(
-  () => order.value.status !== "CLOSED" && !(order.value.status === "SUMMARIZING" && assignee.value)
-);
+const showWarranty = computed(() => isOpen(order.value) && !(order.value.status === "SUMMARIZING" && assignee.value));
 </script>
 
 <template>

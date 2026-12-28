@@ -20,7 +20,7 @@ class ServiceDeskStateMachineTest {
     private static final ServiceActor OTHER = new ServiceActor(2, "同事", 9, false);
     private static final ServiceActor ADMIN = new ServiceActor(3, "管理员", 9, true);
 
-    private enum Who { ASSIGNEE_ONLY, ASSIGNEE_OR_ADMIN }
+    private enum Who { ASSIGNEE_ONLY, ASSIGNEE_OR_ADMIN, ASSIGNEE_UNTIL_CLOSED, ADMIN_ONLY }
 
     private record Row(ServiceAction action, Set<ServiceOrderStatus> from, Who who, ServiceOrderStatus to) {
     }
@@ -29,6 +29,8 @@ class ServiceDeskStateMachineTest {
     private static final Set<ServiceOrderStatus> S = EnumSet.of(SUMMARIZING);
     private static final Set<ServiceOrderStatus> PS = EnumSet.of(PROCESSING, SUMMARIZING);
     private static final Set<ServiceOrderStatus> C = EnumSet.of(CLOSED);
+
+    private static final Set<ServiceOrderStatus> PSC = EnumSet.of(PROCESSING, SUMMARIZING, CLOSED);
 
     /**to 为 null 表示状态不变*/
     private static final Row[] ROWS = {
@@ -46,7 +48,8 @@ class ServiceDeskStateMachineTest {
             new Row(CLOSE, S, Who.ASSIGNEE_ONLY, CLOSED),
             new Row(CORRECT, C, Who.ASSIGNEE_OR_ADMIN, null),
             new Row(LINK_DOC, PS, Who.ASSIGNEE_OR_ADMIN, null),
-            new Row(UNLINK_DOC, PS, Who.ASSIGNEE_OR_ADMIN, null),
+            new Row(UNLINK_DOC, PSC, Who.ASSIGNEE_UNTIL_CLOSED, null),
+            new Row(VOID_ORDER, PSC, Who.ADMIN_ONLY, VOIDED),
     };
 
     /**让物流条件成立的工单:寄件动作有待寄出,返厂动作有返厂轮,结束类动作没有未办完的物流*/
@@ -83,8 +86,12 @@ class ServiceDeskStateMachineTest {
                 for (ServiceActor actor : new ServiceActor[]{ASSIGNEE, OTHER, ADMIN}) {
                     LogisticsKind kind = kindFor(row.action());
                     ServiceOrder order = order(status, row.action(), kind);
-                    boolean allowed = row.from().contains(status) && (actor == ASSIGNEE
-                            || actor == ADMIN && row.who() == Who.ASSIGNEE_OR_ADMIN);
+                    boolean allowed = row.from().contains(status) && switch (row.who()) {
+                        case ASSIGNEE_ONLY -> actor == ASSIGNEE;
+                        case ASSIGNEE_OR_ADMIN -> actor == ASSIGNEE || actor == ADMIN;
+                        case ASSIGNEE_UNTIL_CLOSED -> actor == ADMIN || actor == ASSIGNEE && status != CLOSED;
+                        case ADMIN_ONLY -> actor == ADMIN;
+                    };
                     String label = row.action() + " " + status + " " + actor.name();
                     assertEquals(allowed, ServiceOrderStateMachine.permits(row.action(), order, actor), label);
                     if (allowed) {
@@ -133,6 +140,22 @@ class ServiceDeskStateMachineTest {
             returning.setShippedTime(LocalDateTime.of(2026, 12, 2, 9, 0));
             ServiceOrderStateMachine.check(action, returning, ASSIGNEE, null);
         }
+    }
+
+    @Test
+    void openLogisticsBlocksVoidingTheOrder() {
+        ServiceOrder shipping = order(PROCESSING, VOID_ORDER, null);
+        openShip(shipping);
+        assertThrows(ServiceDomainException.class,
+                () -> ServiceOrderStateMachine.check(VOID_ORDER, shipping, ADMIN, null));
+
+        ServiceOrder returning = order(PROCESSING, VOID_ORDER, null);
+        returning.setReturnRound(1);
+        returning.setReturnNode(ServiceReturnNode.RECEIVED);
+        assertThrows(ServiceDomainException.class,
+                () -> ServiceOrderStateMachine.check(VOID_ORDER, returning, ADMIN, null));
+        returning.setReturnNode(ServiceReturnNode.SENT);
+        assertEquals(VOIDED, ServiceOrderStateMachine.check(VOID_ORDER, returning, ADMIN, null));
     }
 
     @Test

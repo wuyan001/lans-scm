@@ -14,23 +14,24 @@ import ExtrasPanel from "./ExtrasPanel.vue";
 import AssignModal from "./AssignModal.vue";
 import MeasureModal from "./MeasureModal.vue";
 import VoidModal from "./VoidModal.vue";
+import VoidOrderModal from "./VoidOrderModal.vue";
 import NewShipModal from "./NewShipModal.vue";
 import LinkDocModal from "./LinkDocModal.vue";
 import DocDetailModal from "./DocDetailModal.vue";
 import OrderDrawer from "./OrderDrawer.vue";
 import type { DocLink, OrderDetail } from "@/api/servicedesk";
 import { createOrderContext } from "../utils/orderContext";
-import { returnPending, shipPending, type LogisticsKind } from "../utils/domain";
+import { isOpen, returnPending, shipPending, type LogisticsKind } from "../utils/domain";
 import { addImages, pastedImages } from "../utils/images";
 import { anyDirty, askDiscard } from "../utils/feedback";
 import { scroller } from "../utils/scroll";
 
 const props = defineProps<{ initial: OrderDetail; todo?: string }>();
 const detail = shallowRef(props.initial);
-const { order, assignee, form, openForm, paste, apply } = createOrderContext(detail);
+const { order, assignee, form, openForm, closeForm, paste, apply } = createOrderContext(detail);
 
 type Dialog =
-  | { kind: "assign" | "measure" | "newShip" | "link" | "edit" }
+  | { kind: "assign" | "measure" | "newShip" | "link" | "edit" | "voidOrder" }
   | { kind: "void"; round: LogisticsKind }
   | { kind: "doc"; link: DocLink };
 const dialog = ref<Dialog | null>(null);
@@ -43,7 +44,13 @@ async function openAssign() {
 
 const summarizing = computed(() => order.value.status === "SUMMARIZING");
 const closed = computed(() => order.value.status === "CLOSED");
-const canProcess = computed(() => assignee.value && !closed.value);
+const voided = computed(() => order.value.status === "VOIDED");
+const canProcess = computed(() => assignee.value && isOpen(order.value));
+async function openVoidOrder() {
+  if (anyDirty() && !(await askDiscard())) return;
+  closeForm();
+  dialog.value = { kind: "voidOrder" };
+}
 /* 正在办的排前面 */
 const shipFirst = computed(() => shipPending(order.value) && !returnPending(order.value));
 const hasShip = computed(() => !!order.value.shipDueDate || order.value.shipRound > 0);
@@ -123,11 +130,12 @@ function saved(next: OrderDetail) {
       @assign="openAssign"
       @measure="dialog = { kind: 'measure' }"
       @correct="openForm('correct')"
+      @void-order="openVoidOrder"
       @finished="focusSummary" />
     <div class="cols panel">
       <div class="col-main">
         <SummaryForm v-if="summarizing && assignee" />
-        <SummaryRead v-else-if="summarizing || closed" />
+        <SummaryRead v-else-if="summarizing || closed || voided" />
         <CorrectForm v-if="closed && form?.type === 'correct'" :key="form.key" />
         <Timeline>
           <Composer v-if="canProcess" :collapsible="summarizing" />
@@ -152,6 +160,7 @@ function saved(next: OrderDetail) {
     <AssignModal v-if="dialog?.kind === 'assign'" @close="close" />
     <MeasureModal v-if="dialog?.kind === 'measure'" @close="close" />
     <VoidModal v-if="dialog?.kind === 'void'" :kind="dialog.round" @close="close" />
+    <VoidOrderModal v-if="dialog?.kind === 'voidOrder'" @close="close" />
     <NewShipModal v-if="dialog?.kind === 'newShip'" @close="close" />
     <LinkDocModal v-if="dialog?.kind === 'link'" @close="close" />
     <DocDetailModal

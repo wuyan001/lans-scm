@@ -15,6 +15,7 @@ public enum ServiceAction {
     SUMMARY("暂存总结"),
     CLOSE("关闭"),
     CORRECT("追加更正"),
+    VOID_ORDER("作废工单"),
     LINK_DOC("关联单据"),
     UNLINK_DOC("撤销关联单据");
 

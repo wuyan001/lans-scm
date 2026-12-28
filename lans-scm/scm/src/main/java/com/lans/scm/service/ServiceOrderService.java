@@ -36,4 +36,6 @@ public interface ServiceOrderService {
     long close(SummaryRequest request);
 
     long correct(CorrectRequest request);
+
+    long voidOrder(NoteRequest request);
 }

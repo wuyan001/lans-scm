@@ -57,7 +57,7 @@ const DRILL_NAME: Record<DrillKey, string> = {
 };
 const SCOPE_LEAD: Record<ViewId, string> = {
   mine: "我负责的未关闭工单",
-  all: "全企业工单，含已关闭",
+  all: "全企业工单，含已关闭和已作废",
   overdue: "全企业到期未寄",
   transit: "全企业返厂在途",
   closed: "全企业已关闭"
@@ -165,7 +165,7 @@ function selectView(id: ViewId) {
   moreOpen.value = false;
   if (listState.view === id) return;
   Object.assign(listState, { view: id, page: 1 });
-  if (id === "closed") listState.status = "";
+  if (id === "closed" || (id !== "all" && listState.status === "VOIDED")) listState.status = "";
   load();
 }
 function clearFilters() {
@@ -334,6 +334,7 @@ onBeforeUnmount(() => {
           <option value="">全部状态</option>
           <option value="PROCESSING">处理中</option>
           <option value="SUMMARIZING">待总结</option>
+          <option v-if="listState.view === 'all'" value="VOIDED">已作废</option>
         </select>
         <button
           type="button"

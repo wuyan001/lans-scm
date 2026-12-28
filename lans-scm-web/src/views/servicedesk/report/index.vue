@@ -183,7 +183,7 @@ onMounted(() => {
             <div class="sec-head dist-head">
               <div class="dist-title">
                 <h2>工单分布</h2>
-                <SdTip label="统计口径" :text="`统计时间 ${dateTime(report.statTime)}。`" />
+                <SdTip label="统计口径" :text="`统计时间 ${dateTime(report.statTime)}。已作废的工单不计入。`" />
               </div>
               <p class="sec-sub">按新建月份统计，单张工单可同时命中多项</p>
             </div>

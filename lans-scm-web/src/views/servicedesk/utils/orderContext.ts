@@ -32,7 +32,7 @@ export function createOrderContext(detail: Ref<OrderDetail>) {
       throw e;
     }
     toast(message);
-    if (["assign", "close"].includes(action)) useServiceDeskTodoStoreHook().refresh();
+    if (["assign", "close", "voidOrder"].includes(action)) useServiceDeskTodoStoreHook().refresh();
   }
 
   /* 右栏和正文里的就地表单，同一时间只开一个 */

@@ -18,7 +18,7 @@ public enum ServiceOrderScope {
     public void apply(LambdaQueryWrapper<ServiceOrder> wrapper, ServiceActor actor, LocalDate today) {
         switch (this) {
             case MINE -> wrapper.eq(ServiceOrder::getAssigneeId, actor.userId())
-                    .ne(ServiceOrder::getStatus, ServiceOrderStatus.CLOSED);
+                    .notIn(ServiceOrder::getStatus, ServiceOrderStatus.CLOSED, ServiceOrderStatus.VOIDED);
             case SHIP_OVERDUE -> wrapper.eq(ServiceOrder::getStatus, ServiceOrderStatus.PROCESSING)
                     .lt(ServiceOrder::getShipDueDate, today)
                     .isNull(ServiceOrder::getShippedTime);

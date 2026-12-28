@@ -225,6 +225,42 @@ try {
     rep
   );
 
+  // Post-close amendment (admin only) and voiding a wrongly created order
+  const detailA = async () => (o = await must("reload A", get("admin", `/serviceOrder/detail?id=${A}`)));
+  await detailA();
+  const amend = { faultCause: "传感器进水", summary: "更换传感器\n另换密封圈；复测 A → B", warranty: "IN", feeAmount: 0, feeRemark: "保修内免费" };
+  await rejects("assignee cannot amend fee", post("chenfang", "/serviceOrder/correct", { id: A, version: o.order.version, content: "改费用", amend }), /只有管理员/);
+  await rejects("amend without reason", post("admin", "/serviceOrder/correct", { id: A, version: o.order.version, content: " ", amend }), /更正原因/);
+  await step("admin", "correct", { content: "保修判断错了", amend });
+  const changes = JSON.parse(o.records.at(-1).content.split("\n")[1]);
+  check(
+    "amendment stored with old and new values",
+    o.order.warranty === "IN" && o.order.feeAmount === 0 && o.order.summary === amend.summary &&
+      changes.map(c => c.field).join() === "总结,保修,费用,费用说明" &&
+      changes[0].before === "更换传感器" && changes[2].before === "85.00" && changes[2].after === "0.00",
+    { order: o.order, changes }
+  );
+
+  await rejects("assignee cannot void", post("chenfang", "/serviceOrder/voidOrder", { id: A, version: o.order.version, content: "x" }), /只有管理员/);
+  await rejects("void with linked doc", post("admin", "/serviceOrder/voidOrder", { id: A, version: o.order.version, content: "建错" }), /请先撤销关联单据/);
+  const linkId = o.docs.find(d => !d.revoked).id;
+  await rejects("assignee cannot unlink on closed", post("chenfang", "/serviceOrder/unlinkDoc", { id: A, version: o.order.version, linkId }), /已关闭的工单只限管理员/);
+  await step("admin", "unlinkDoc", { linkId });
+  await rejects("void without reason", post("admin", "/serviceOrder/voidOrder", { id: A, version: o.order.version, content: "" }), /作废原因/);
+  const countsBefore = await must("counts", get("admin", "/serviceOrder/viewCounts"));
+  await step("admin", "voidOrder", { content: "客户选错，重新建单" });
+  check("order voided", o.order.status === "VOIDED" && o.records.at(-1).action === "VOID_ORDER", o.order);
+  await rejects("voided order is read-only", post("admin", "/serviceOrder/correct", { id: A, version: o.order.version, content: "再改" }), /已作废/);
+  await rejects("other: void", post("other_admin", "/serviceOrder/voidOrder", { id: A, version: o.order.version, content: "x" }), /工单不存在/);
+  const after = await must("report after void", get("admin", `/serviceReport/monthly?month=${month}`));
+  check("voided order leaves the monthly report", after.totalCount === 0 && after.repairRoundCount === 0 && after.partsOrderCount === 0, after);
+  const counts = await must("counts", get("admin", "/serviceOrder/viewCounts"));
+  check("voided order leaves 已关闭, stays in 全部", counts.closed === countsBefore.closed - 1 && counts.all === countsBefore.all, { countsBefore, counts });
+  const listed = await must("voided filter", get("admin", "/serviceOrder/page?status=VOIDED"));
+  check("voided order is still searchable", listed.total === 1 && listed.records[0].id === A, listed);
+  const after240655 = await must("serialInfo after void", get("admin", "/serviceOrder/serialInfo?serialCode=SN240655"));
+  check("voided order not counted in serial history", after240655.serviceCount === 0, after240655);
+
   // Nested assign.assigneeId: cross-tenant rejected with zero rows, colleague owns order with CREATE + ASSIGN
   const ordersBeforeAssign = sql("SELECT COUNT(*) FROM service_order");
   await rejects(

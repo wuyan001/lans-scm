@@ -156,7 +156,7 @@
 .sd-scope .rec-text{margin-top:var(--s1);color:var(--ink);font-size:var(--fs-14);line-height:var(--lh-14);white-space:pre-wrap;overflow-wrap:anywhere}
 .sd-scope .rec-when{color:var(--ink-3);font-size:var(--fs-12);line-height:var(--lh-12)}
 .sd-scope .change{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-top:var(--s2);padding:var(--s2) var(--s3);border-radius:var(--r-m);background:var(--sunken);color:var(--ink-3);font-size:var(--fs-13);overflow-wrap:anywhere}
-.sd-scope .change b{color:var(--ink);margin-left:var(--s1)}
+.sd-scope .change b{color:var(--ink);margin-left:var(--s1);white-space:pre-wrap}
 .sd-scope .change-field{color:var(--ink);margin-right:var(--s2)}
 .sd-scope .rec.is-new{animation:sd-enter var(--d-panel) var(--ease-out)}
 @keyframes sd-enter{from{opacity:0;transform:translateY(-8px)}}

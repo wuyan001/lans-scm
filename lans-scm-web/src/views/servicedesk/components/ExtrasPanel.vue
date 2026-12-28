@@ -7,7 +7,7 @@ import { serviceOrderApi, type DocLink, type ServiceOrder } from "@/api/serviced
 import { useOrder } from "../utils/orderContext";
 import { useAction } from "../utils/useAction";
 import { ask } from "../utils/feedback";
-import { DOC_TYPE_NAME, STATUS_NAME, dateTime, normSerial } from "../utils/domain";
+import { DOC_TYPE_NAME, STATUS_NAME, dateTime, isOpen, normSerial } from "../utils/domain";
 
 const emit = defineEmits<{ link: []; doc: [link: DocLink] }>();
 const { order, detail, assignee, act } = useOrder();
@@ -53,7 +53,9 @@ const sameMachine = (x: ServiceOrder) =>
   !!order.value.serialCode &&
   normSerial(x.serialCode) === normSerial(order.value.serialCode);
 const hasHistory = computed(() => bySerial.value.length + byCustomer.value.length > 0);
-const linkable = computed(() => (assignee.value || detail.value.isAdmin) && order.value.status !== "CLOSED");
+const linkable = computed(() => (assignee.value || detail.value.isAdmin) && isOpen(order.value));
+/* 已关闭的工单只有管理员能撤销关联(作废前要先撤) */
+const unlinkable = computed(() => linkable.value || (detail.value.isAdmin && order.value.status === "CLOSED"));
 const links = computed(() => detail.value.docs.filter(d => !d.revoked));
 const hasDocs = computed(() => linkable.value || links.value.length > 0);
 const title = computed(() =>
@@ -138,7 +140,7 @@ async function unlink(l: DocLink) {
             </button>
             <span class="doc-end">
               <button
-                v-if="linkable"
+                v-if="unlinkable"
                 type="button"
                 class="btn link"
                 data-testid="doc-unlink"

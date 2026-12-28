@@ -5,14 +5,16 @@ import ServiceIcon from "./ServiceIcon.vue";
 import FormError from "./FormError.vue";
 import { useOrder } from "../utils/orderContext";
 import { useAction } from "../utils/useAction";
-import { NODE_NAME, STATUS_NAME, TYPE_NAME, nextStep, openLogisticsReason, type Step } from "../utils/domain";
+import { NODE_NAME, STATUS_NAME, TYPE_NAME, isOpen, nextStep, openLogisticsReason, type Step } from "../utils/domain";
 import { onScroll, scroller } from "../utils/scroll";
 
-const emit = defineEmits<{ assign: []; measure: []; correct: []; finished: [] }>();
-const { order, detail, assignee, act, form, openForm } = useOrder();
+const emit = defineEmits<{ assign: []; measure: []; correct: []; voidOrder: []; finished: [] }>();
+const { order, detail, records, assignee, act, form, openForm } = useOrder();
 const { busy, error, run } = useAction();
 
-const open = computed(() => order.value.status !== "CLOSED");
+const open = computed(() => isOpen(order.value));
+const closed = computed(() => order.value.status === "CLOSED");
+const voided = computed(() => order.value.status === "VOIDED");
 const processing = computed(() => order.value.status === "PROCESSING");
 const step = computed(() => nextStep(order.value));
 const primary = computed<Step | null>(() =>
@@ -80,6 +82,10 @@ const directItem = computed(() => {
 /* 不能操作时说明原因，不再只靠悬停提示 */
 const readonlyNote = computed(() => {
   const o = order.value;
+  if (o.status === "VOIDED") {
+    const reason = records.value.find(r => r.action === "VOID_ORDER")?.content;
+    return `工单已作废，只能查看，不计入月报。${reason ? `原因：${reason}` : ""}`;
+  }
   if (assignee.value) return "";
   if (o.status === "CLOSED") {
     return detail.value.isAdmin ? "" : `工单已关闭，更正由 ${o.assigneeName} 或管理员追加。`;
@@ -178,13 +184,22 @@ onBeforeUnmount(() => {
       </router-link>
       <h1 class="num" data-testid="order-code">{{ order.code }}</h1>
       <span class="dh-status" data-testid="order-status">
-        <span v-if="!open" data-testid="next-step">{{ STATUS_NAME.CLOSED }}</span>
+        <span v-if="!open" data-testid="next-step">{{ STATUS_NAME[order.status] }}</span>
         <template v-else>{{ STATUS_NAME[order.status] }}</template>
       </span>
       <span class="dh-type">{{ TYPE_NAME[order.serviceType] }}</span>
-      <div class="dh-actions">
+      <div v-if="!voided" class="dh-actions">
         <button
-          v-if="!open && (assignee || detail.isAdmin) && form?.type !== 'correct'"
+          v-if="detail.isAdmin"
+          type="button"
+          class="btn ghost"
+          data-testid="act-void-order"
+          @click="emit('voidOrder')">
+          <ServiceIcon name="ban" />
+          <span>作废工单</span>
+        </button>
+        <button
+          v-if="closed && (assignee || detail.isAdmin) && form?.type !== 'correct'"
           type="button"
           class="btn outline"
           data-testid="act-correct"

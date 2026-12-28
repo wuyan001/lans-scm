@@ -114,6 +114,22 @@ class ServiceDeskReportTest {
     }
 
     @Test
+    void voidedOrdersDoNotCountAtAll() {
+        ServiceOrder kept = order(1, ServiceOrderStatus.CLOSED);
+        ServiceOrder voided = order(2, ServiceOrderStatus.VOIDED);
+        voided.setStatQuality(true);
+        List<ServiceRecord> records = List.of(
+                node(2, 1, RECEIVED, "2027-01-01T09:00"),
+                node(2, 1, REPAIRED, "2027-01-02T09:00"));
+        MonthlyReport report = calculate(JAN, List.of(kept, voided), Map.of(), records, voided);
+        assertEquals(1, report.getTotalCount());
+        assertEquals(0, report.getUnclosedCount());
+        assertEquals(0, report.getQualityCount());
+        assertEquals(0, report.getRepairRoundCount());
+        assertEquals(List.of(1L), report.getDrillOrderIds().get("total"));
+    }
+
+    @Test
     void onlyPaidNetQuantityCountsAsSoldParts() {
         List<ServiceOrder> orders = List.of(order(1, ServiceOrderStatus.CLOSED), order(2, ServiceOrderStatus.CLOSED),
                 order(3, ServiceOrderStatus.PROCESSING), order(4, ServiceOrderStatus.SUMMARIZING));

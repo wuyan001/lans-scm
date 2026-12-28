@@ -34,6 +34,8 @@ public final class ServiceMonthlyReportCalculator {
                                           Map<Long, List<OrderItemSaleOut>> outItemsByOrder,
                                           List<ServiceRecord> returnRecords,
                                           Map<Long, ServiceOrder> repairOrders) {
+        // 已作废的工单整张不算:起数、各项占比、配件和维修时间
+        monthOrders = monthOrders.stream().filter(o -> o.getStatus() != ServiceOrderStatus.VOIDED).toList();
         MonthlyReport report = new MonthlyReport();
         report.setMonth(month.toString());
         report.setStatTime(now);
@@ -106,7 +108,8 @@ public final class ServiceMonthlyReportCalculator {
             ServiceRecord start = received.get(key);
             LocalDateTime end = entry.getValue().getOccurTime();
             ServiceOrder order = orders.get(key.orderId());
-            if (voided.contains(key) || start == null || order == null || !YearMonth.from(end).equals(month)) {
+            if (voided.contains(key) || start == null || order == null
+                    || order.getStatus() == ServiceOrderStatus.VOIDED || !YearMonth.from(end).equals(month)) {
                 continue;
             }
             long minutes = Duration.between(start.getOccurTime(), end).toMinutes();

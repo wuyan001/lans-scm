@@ -7,7 +7,7 @@ import { http } from "@/utils/http";
 import { useUserStoreHook } from "@/store/modules/user";
 
 export type ServiceType = "KNOWLEDGE" | "REPAIR" | "COMPLAINT";
-export type OrderStatus = "PROCESSING" | "SUMMARIZING" | "CLOSED";
+export type OrderStatus = "PROCESSING" | "SUMMARIZING" | "CLOSED" | "VOIDED";
 export type ReturnNode = "WAITING" | "TRANSIT" | "RECEIVED" | "REPAIRED" | "SENT";
 export type DocType = "SALE_OUT" | "RETURN" | "EXCHANGE";
 export type Warranty = "IN" | "OUT";
@@ -30,6 +30,7 @@ export type RecordAction =
   | "SUMMARY"
   | "CLOSE"
   | "CORRECT"
+  | "VOID_ORDER"
   | "LINK_DOC"
   | "UNLINK_DOC";
 
@@ -338,6 +339,7 @@ export type OrderAction =
   | "saveSummary"
   | "close"
   | "correct"
+  | "voidOrder"
   | "linkDoc"
   | "unlinkDoc";
 

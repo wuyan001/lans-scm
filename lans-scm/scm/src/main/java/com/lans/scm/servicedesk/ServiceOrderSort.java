@@ -17,10 +17,10 @@ public enum ServiceOrderSort {
 
     public void apply(QueryWrapper<ServiceOrder> wrapper, LocalDate today) {
         switch (this) {
-            // 超期未寄、今天到期、其余未关闭、已关闭;同级里最久没动的在前
+            // 超期未寄、今天到期、其余未关闭、已关闭和已作废;同级里最久没动的在前
             case urgent -> {
                 String openShip = "status = 'PROCESSING' AND shippedTime IS NULL AND shipDueDate";
-                wrapper.orderByAsc("CASE WHEN status = 'CLOSED' THEN 3 "
+                wrapper.orderByAsc("CASE WHEN status IN ('CLOSED', 'VOIDED') THEN 3 "
                                 + "WHEN " + openShip + " < '" + today + "' THEN 0 "
                                 + "WHEN " + openShip + " = '" + today + "' THEN 1 ELSE 2 END")
                         .orderByAsc("updateTime", "id");

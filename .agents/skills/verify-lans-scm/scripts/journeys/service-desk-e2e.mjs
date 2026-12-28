@@ -349,11 +349,34 @@ export async function run({ state, helpers, browser }) {
   await step("post-close-correction", async () => {
     await t(chen, "act-correct").click();
     await t(chen, "correct-text").fill("复核后确认客户现场也需要培训。");
+    expect((await t(chen, "cor-fee").count()) === 0, "non-admin sees fee amendment");
+    expect((await t(chen, "act-void-order").count()) === 0, "non-admin sees void button");
     await chen.locator(".sec-correct").getByTestId("sum-training").check();
     await chen.locator(".correct-preview").getByText("将要记录").waitFor();
     await t(chen, "correct-submit").click();
     await toast(chen, "已追加更正");
     await chen.locator('[data-testid=record][data-action="CORRECT"]').waitFor();
+  });
+
+  await step("admin-amend-closed-order", async () => {
+    current = admin;
+    await admin.goto(orders.a.url);
+    await t(admin, "act-correct").click();
+    await t(admin, "correct-text").fill("费用和保修当时录错了。");
+    await t(admin, "cor-fee").fill("120");
+    await t(admin, "cor-warranty").selectOption("OUT");
+    await t(admin, "cor-summary").fill("更换传感器并重新校准，复测合格。\n另换密封圈；已告知客户。");
+    await admin.locator(".correct-preview").getByText("将要记录").waitFor();
+    await t(admin, "correct-submit").click();
+    await toast(admin, "已追加更正");
+    const rec = admin.locator('[data-testid=record][data-action="CORRECT"]').first();
+    await rec.waitFor();
+    const text = await rec.innerText();
+    for (const part of ["费用", "120.00", "保修外", "另换密封圈；已告知客户。", "（空）"])
+      expect(text.includes(part), `amendment record missing ${part}: ${text}`);
+    expect((await admin.locator(".sec-summary").innerText()).includes("已更正"), "summary lacks 已更正");
+    await shot(admin, "22-amended");
+    current = chen;
   });
 
   await step("all-includes-closed", async () => {
@@ -495,6 +518,40 @@ export async function run({ state, helpers, browser }) {
     await admin.locator(".rounds tbody tr").first().click();
     await t(admin, "order-code").waitFor();
     expect((await textOf(admin, "order-code")) === orders.a.code, "repair row opened wrong order");
+  });
+
+  await step("void-order", async () => {
+    current = admin;
+    /* 有未办完的寄件和关联单据的工单先拦住 */
+    await admin.goto(orders.b.url);
+    await waitText(admin, "order-code", orders.b.code);
+    await t(admin, "act-void-order").click();
+    await t(admin, "void-order-blocked").waitFor();
+    expect(await t(admin, "void-order-submit").isDisabled(), "blocked void still submittable");
+    await admin.keyboard.press("Escape");
+    await admin.locator("dialog[open]").waitFor({ state: "detached" });
+
+    await admin.goto(orders.a.url);
+    await waitText(admin, "order-code", orders.a.code);
+    await t(admin, "act-void-order").click();
+    await t(admin, "void-order-submit").click();
+    await admin.getByText("写下作废原因。").waitFor();
+    await t(admin, "void-order-reason").fill("客户选错，已重新建单。");
+    await shot(admin, "31-void-modal");
+    await t(admin, "void-order-submit").click();
+    await toast(admin, "工单已作废");
+    await waitText(admin, "order-status", "已作废");
+    expect((await t(admin, "readonly-note").innerText()).includes("客户选错"), "void reason not shown");
+    for (const id of ["act-void-order", "act-correct", "act-assign", "note-text"])
+      expect((await t(admin, id).count()) === 0, `voided order still offers ${id}`);
+    await shot(admin, "32-voided-1440");
+    await admin.setViewportSize({ width: 390, height: 844 });
+    await shot(admin, "33-voided-390");
+    await admin.setViewportSize({ width: 1440, height: 900 });
+    await nav(admin, "统计报表");
+    await t(admin, "m-total").waitFor();
+    expect((await t(admin, "m-total").getAttribute("data-value")) === "2", "voided order still in report");
+    current = chen;
   });
 
   /* ---------- responsive overflow check ---------- */
